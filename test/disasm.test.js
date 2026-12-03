@@ -8,6 +8,7 @@ import { assemble } from '../public/js/acme/acme.js';
 import { disassembleAll, toSource, markRange, basicSys, classify, fileLayout, detectBasic } from '../public/js/disasm.js';
 import { PLATFORMS, starterAsm } from '../public/js/platforms.js';
 import { includeSource, decodeBits, symbolsFor } from '../public/js/memmap.js';
+import { RAT_ONLY } from '../public/js/nsbuild.js';
 
 // assembles src (6502 unless cpu) to plain bytes
 function bytes(src, cpu = '6510') {
@@ -111,6 +112,7 @@ function viewRoundTrip(name, file, machine, cpu) {
 
 test('every starter program assembles, and its disassembly too', () => {
   for (const p of PLATFORMS) {
+    if (RAT_ONLY.has(p.cpu)) continue;              // the Vectrex, the TI-99/4A, the IMSAI: rat assembles their CPUs (backend/rat)
     const out = assemble('main.asm', new Map([['main.asm', starterAsm(p)]]), { format: p.format, cpu: p.cpu });
     assert.deepEqual(out.errors, [], p.id);
     // a file that tells its address (a .prg, a cartridge); a .bin of the BBC does not
@@ -165,7 +167,8 @@ test('VCS: the TIA in the zero page, its read names', () => {
 test('the include file of every machine assembles', () => {
   for (const p of PLATFORMS) {
     const src = includeSource(p.id, p.name);
-    const out = assemble('main.asm', new Map([['main.asm', `!cpu ${p.cpu}\n${src}* = $1000\n nop\n`]]), { format: 'plain', cpu: p.cpu });
+    const cpu = RAT_ONLY.has(p.cpu) ? '6502' : p.cpu;  // the constants of the Vectrex, the TI-99/4A and the IMSAI assemble with any CPU
+    const out = assemble('main.asm', new Map([['main.asm', `!cpu ${cpu}\n${src}* = $1000\n nop\n`]]), { format: 'plain', cpu });
     assert.deepEqual(out.errors.filter(e => !/nop/.test(e.msg)), [], p.id);
     if (p.id !== 'pet') assert.ok(symbolsFor(p.id).list.length > 20, p.id);
   }

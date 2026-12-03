@@ -23,15 +23,26 @@ import { openPetsciiPanel } from './petsciipanel.js';
 import { listSources, hasFile, readText, readBinary, writeText, removeFile, isOpen, allFiles, isSource } from './project.js';
 import { embedInlay } from './embedview.js';
 import { EMBED, resolveEmbeds } from './basic/preprocess.js';
-import { readSettings, writeSettings, isAsm, isBasic, dialectOf, labelModeOf, machineOf, assemblerOf, ASSEMBLERS, kickassStatus, codeAddresses, isCodeLine } from './nsbuild.js';
+import { readSettings, writeSettings, isAsm, isBasic, dialectOf, labelModeOf, canCompile, compiledOf, machineOf, assemblerOf, sourceSyntax, ASSEMBLERS, kickassStatus, ratStatus, codeAddresses, isCodeLine } from './nsbuild.js';
 import * as vice from './vice.js';
 import { exportName } from './export.js';
 
 const KEY = 'nerdsuite.code';
 
-const EXT = { asm: 'asm', kick: 'asm', inc: 'inc', kickinc: 'asm', bas: 'bas', c: 'c' };
+const EXT = { asm: 'asm', kick: 'asm', rat: 'rat', inc: 'inc', kickinc: 'asm', bas: 'bas', c: 'c' };
 const isC = p => /\.[ch]$/i.test(p);
 const TEMPLATES = {
+  rat: name => `; ${name}.rat - in rat's own syntax (KickAssembler's directives for every CPU: .org, .byte, .macro, .for i in a..b ...)
+.platform c64
+.org $0801
+        .byte $0c, $08, $0a, $00, $9e          ; 10 SYS
+        .text "2064"                            ; the address of start
+        .byte $00, $00, $00
+
+.org $0810
+start:  inc $d020
+        jmp start
+`,
   asm: name => `; ${name} - assembled with the ACME compatible assembler of nerdsuite
 !cpu 6510
 !to "${name}.prg", cbm
@@ -211,8 +222,8 @@ export function createCodeView(el, bar, hooks = {}) {
       title: 'New source file', ok: 'Create',
       fields: [
         { name: 'kind', label: 'Kind', value: settings().assembler === 'kickass' ? 'kick' : 'asm', radios: [
-          { value: 'asm', label: 'Assembler (ACME)' }, { value: 'kick', label: 'Assembler (KickAssembler)' },
-          { value: 'inc', label: 'Assembler include (ACME)' }, { value: 'kickinc', label: 'Assembler include (KickAssembler)' }, { value: 'bas', label: 'BASIC' },
+          { value: 'asm', label: 'Assembler (ACME syntax)' }, { value: 'kick', label: 'Assembler (KickAssembler syntax)' }, { value: 'rat', label: 'Assembler (rat syntax, .rat)' },
+          { value: 'inc', label: 'Assembler include (ACME syntax)' }, { value: 'kickinc', label: 'Assembler include (KickAssembler syntax)' }, { value: 'bas', label: 'BASIC' },
           { value: 'c', label: 'C (for the compiler of a toolchain)' }] },
         { name: 'name', label: 'Name', value: 'main', mono: true,
           validate: (n, all) => (!/^[\w-]+$/.test(n) ? 'letters, digits, - and _' : hasFile(`src/${n}.${EXT[all.kind]}`) ? 'there is such a file' : null) },
@@ -223,12 +234,14 @@ export function createCodeView(el, bar, hooks = {}) {
     if (!v) return;
     const path = `src/${v.name}.${EXT[v.kind]}`;
     const kick = v.kind === 'kick' || v.kind === 'kickinc';
-    if (kick && !(await kickassStatus()).available) snackbar('KickAssembler was not found on the server: set KICKASS (and JAVA) and restart it. The file is made anyway.', { error: true, timeout: 8000 });
+    const project = settings().assembler ?? 'rat';
+    // the assembler of the file, when it is not the project's: rat reads every syntax, ACME its own, KickAssembler its own
+    const own = kick ? (project === 'rat' ? 'rat' : 'kickass') : v.kind === 'rat' ? 'rat' : project === 'kickass' ? 'acme' : project;
+    if (own === 'kickass' && !(await kickassStatus()).available) snackbar('KickAssembler was not found on the server: set KICKASS (and JAVA) and restart it. The file is made anyway.', { error: true, timeout: 8000 });
+    if (own === 'rat' && !(await ratStatus()).available) snackbar('rat was not found on the server: set RAT in the Settings. The file is made anyway (ACME assembles the ACME syntax meanwhile).', { error: true, timeout: 8000 });
     writeText(path, v.kind === 'kick' ? starterKick(machineOf(settings().machine), v.name) : v.kind === 'kickinc' ? `// ${v.name}.asm - included with #import "${v.name}.asm"\n` : TEMPLATES[v.kind](v.name));
     if (v.kind === 'bas') writeSettings({ dialects: { ...settings().dialects, [path]: v.dialect } });
-    // the assembler of the file, when it is not the project's
-    const own = kick ? 'kickass' : 'acme';
-    if (isAsm(path) && own !== (settings().assembler ?? 'acme')) writeSettings({ assemblers: { ...settings().assemblers, [path]: own } });
+    if (isAsm(path) && own !== project) writeSettings({ assemblers: { ...settings().assemblers, [path]: own } });
     if (!settings().main && v.kind !== 'inc' && v.kind !== 'kickinc') writeSettings({ main: path });
     open(path);
     snackbar(`${path} created`);
@@ -296,8 +309,9 @@ export function createCodeView(el, bar, hooks = {}) {
     }
     return out;
   }
-  let which = 'acme';                     // the assembler of the file in the editor: its definitions
-  const kick = path => isAsm(path) && assemblerOf(path) === 'kickass';
+  let which = 'acme';                     // the syntax of the file in the editor: its definitions
+  // whether a source is in the KickAssembler syntax (or rat's own, which looks like it): colours, definitions, renames
+  const kick = path => isAsm(path) && sourceSyntax(path, st.buffers.has(path) ? text(path) : null) !== 'acme';
   const scanOf = path => (kick(path) ? scanKick : scanDefinitions);
   const asm = acmeLanguage({ cpu: () => settings().cpu || machineOf(settings().machine).cpu || '6510', machine: () => settings().machine, definitions, symbols: () => symbols });
   const kickLang = kickassLanguage({ cpu: () => '_6502', machine: () => settings().machine, definitions, symbols: () => symbols });
@@ -327,7 +341,7 @@ export function createCodeView(el, bar, hooks = {}) {
     const old = known.name;
     const local = !basicMode && /^[.@]/.test(old);
     const lang = kick(path) ? 'kickass' : 'acme';
-    const files = basicMode || local ? [path] : listSources().filter(p => isAsm(p) && assemblerOf(p) === which);
+    const files = basicMode || local ? [path] : listSources().filter(p => isAsm(p) && (kick(p) ? 'kickass' : 'acme') === which);
     const scope = local ? localScope(text(path), ta.selectionStart, old) : null;
     const prefix = local ? old[0] : '';
     const taken = n => (basicMode ? scanLabels(text(path)).some(l => l.name.toLowerCase() === n.toLowerCase() && l.name !== old)
@@ -491,6 +505,14 @@ export function createCodeView(el, bar, hooks = {}) {
       // the label mode: labels instead of line numbers (basic/labels.js) - switching converts the program
       path && isBasic(path) && iconButton('label', labelModeOf(path) ? 'Label mode: labels instead of line numbers - click for line numbers again' : 'Label mode: labels instead of line numbers',
         () => toggleLabelMode(path), labelModeOf(path) ? 'md-icon-button--selected' : ''),
+      // the BASIC compiler: the program as machine code (basic/compiler), else the tokens the interpreter runs
+      path && isBasic(path) && canCompile(path) && iconButton('bolt', compiledOf(path) ? 'Compiled: the build makes machine code of the program (the BASIC compiler) - click for the tokens of the interpreter again' : 'Compile: the build makes machine code of the program (the BASIC compiler) instead of the tokens of the interpreter',
+        () => {
+          const on = !compiledOf(path);
+          writeSettings({ compiled: { ...settings().compiled, [path]: on || undefined } });
+          update();
+          snackbar(on ? 'The BASIC compiler: Build makes machine code of the program, with a SYS line' : 'The interpreter again: Build tokenizes the program');
+        }, compiledOf(path) ? 'md-icon-button--selected' : ''),
       // DATA @embed: the data of the file after the line (its picture, its bytes)
       path && isBasic(path) && iconButton(st.embeds ? 'visibility' : 'visibility_off', st.embeds ? 'Hide the data of the DATA @embed lines' : 'Show the data of the DATA @embed lines in the editor (sprites, characters, screens, bitmaps, bytes)',
         () => { st.embeds = !st.embeds; persist(); update(); }, st.embeds ? 'md-icon-button--selected' : ''),
@@ -508,6 +530,7 @@ export function createCodeView(el, bar, hooks = {}) {
           if (v === (s.assembler ?? 'acme')) delete assemblers[path]; else assemblers[path] = v;
           writeSettings({ assemblers });
           if (v === 'kickass') kickassStatus().then(k => { if (!k.available) snackbar('KickAssembler was not found on the server: set KICKASS (and JAVA) and restart it', { error: true, timeout: 8000 }); });
+          if (v === 'rat') ratStatus().then(k => { if (!k.available) snackbar('rat was not found on the server: set RAT in the Settings (Tools). ACME assembles the ACME syntax meanwhile', { error: true, timeout: 8000 }); });
           update();
         } }),
       // the gutter: the addresses of the last build or the line numbers
@@ -541,6 +564,9 @@ export function createCodeView(el, bar, hooks = {}) {
       h('button', { class: 'ns-tab__close', type: 'button', 'aria-label': 'Close', onclick: e => { e.stopPropagation(); closeTab(p); } }, icon('close')))),
       h('button', { class: 'ns-tab ns-tab--add', type: 'button', title: 'New source file', onclick: newFile }, icon('add')));
   }
+
+  // whether the lines of a BASIC source take breakpoints: mimic's BASIC debugger stops at them
+  const basicBreakpoints = path => isBasic(path) && !compiledOf(path) && vice.canDebugBasic(platformOf(settings().machine));
 
   function editorView() {
     const path = st.current;
@@ -581,8 +607,9 @@ export function createCodeView(el, bar, hooks = {}) {
       gutterText: built && new Map([...built.lines].map(([line, a]) => [line, a.toString(16).padStart(4, '0')])),
       gutterStale: built && built.text !== b.text ? 'the addresses of the last build - the file changed since: build again' : null,
       inputRef: input,
-      // breakpoints: the lines of an assembler source (BASIC runs in the interpreter: no breakpoints)
-      onGutter: isAsm(path) ? line => vice.toggleBreakpoint(path, line) : undefined,
+      // breakpoints: the lines of an assembler source, and of a BASIC program of a machine whose interpreter
+      // mimic follows (vice.js: canDebugBasic; a compiled one is machine code without the lines)
+      onGutter: isAsm(path) || basicBreakpoints(path) ? line => vice.toggleBreakpoint(path, line) : undefined,
       onDefinition: isAsm(path) ? gotoDefinition : undefined,
       // F2: rename the label at the caret, with every reference
       onkeydown: e => { if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey && (isAsm(path) || isBasic(path))) { e.preventDefault(); renameSymbol(); return true; } return false; },
@@ -613,15 +640,20 @@ export function createCodeView(el, bar, hooks = {}) {
     const path = st.current;
     if (!path) return '';
     const t = text(path);
+    const bps = vice.allBreakpoints().filter(b => b.file === path);
+    // the breakpoints of the file; a BASIC line with the line number the last build gave it
+    const bpSection = bps.length ? section(`Breakpoints (${bps.length})`, h('div', { class: 'ns-outline' }, bps.map(b => h('button', { class: 'ns-outline__item', type: 'button', onclick: () => open(path, b.line) },
+      h('span', { class: `ns-bp-dot ${b.enabled ? '' : 'ns-bp-dot--off'}` }), h('span', { class: 'ns-outline__text' }, `line ${b.line}`),
+      vice.basicLineOf(path, b.line) != null ? h('span', { class: 'ns-outline__num', 'data-i18n': 'off' }, `BASIC ${vice.basicLineOf(path, b.line)}`) : '')))) : '';
     if (isBasic(path)) {
       // the labels of the label mode; a program with line numbers has no outline
-      if (!labelModeOf(path)) return h('div', { class: 'section__hint' }, 'The outline lists the labels of the label mode (the label button of the bar).');
+      if (!labelModeOf(path)) return [h('div', { class: 'section__hint' }, 'The outline lists the labels of the label mode (the label button of the bar).'), bpSection];
       const labels = scanLabels(t);
       // a click goes there, a right click or a double click renames the label with its jumps
-      return section(`Labels (${labels.length})`, h('div', { class: 'ns-outline' }, labels.map(x => h('button', { class: 'ns-outline__item', type: 'button', onclick: () => open(path, x.line),
+      return [section(`Labels (${labels.length})`, h('div', { class: 'ns-outline' }, labels.map(x => h('button', { class: 'ns-outline__item', type: 'button', onclick: () => open(path, x.line),
         title: `${x.name} - line ${x.line} · right click or double click: rename it with every jump to it`,
         ondblclick: () => renameSymbol(x.name), oncontextmenu: e => { e.preventDefault(); renameSymbol(x.name); } },
-        icon('label'), h('span', { class: 'ns-outline__text', 'data-i18n': 'off' }, x.name), h('span', { class: 'ns-outline__line' }, x.line)))));
+        icon('label'), h('span', { class: 'ns-outline__text', 'data-i18n': 'off' }, x.name), h('span', { class: 'ns-outline__line' }, x.line))))), bpSection];
     }
     const defs = scanOf(path)(t);
     const group = (title, kinds, ic) => {
@@ -630,14 +662,12 @@ export function createCodeView(el, bar, hooks = {}) {
         icon(ic), h('span', { class: 'ns-outline__text', 'data-i18n': 'off' }, d.name), d.value ? h('span', { class: 'ns-outline__num' }, d.value.slice(0, 16)) : '',
         h('span', { class: 'ns-outline__line' }, d.line))))) : '';
     };
-    const bps = vice.allBreakpoints().filter(b => b.file === path);
     return [
       group('Labels', ['label'], 'label'),
       group('Macros and functions', ['macro', 'function'], 'function'),
       group('Constants', ['const'], 'tag'),
       group('Zones', ['zone'], 'folder'),
-      bps.length ? section(`Breakpoints (${bps.length})`, h('div', { class: 'ns-outline' }, bps.map(b => h('button', { class: 'ns-outline__item', type: 'button', onclick: () => open(path, b.line) },
-        h('span', { class: `ns-bp-dot ${b.enabled ? '' : 'ns-bp-dot--off'}` }), h('span', { class: 'ns-outline__text' }, `line ${b.line}`))))) : '',
+      bpSection,
     ];
   }
 

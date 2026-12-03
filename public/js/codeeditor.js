@@ -211,10 +211,13 @@ function selectedLines(el) {
 }
 
 // replace a range as one step of the browser's undo
+// (a big text goes in with setRangeText: execCommand takes seconds for a long paste, the browser
+// records it for its undo character by character)
+const UNDO_LIMIT = 2000;
 function replaceRange(el, text, a, b, select = 'end') {
   el.focus();
   el.setSelectionRange(a, b);
-  if (!document.execCommand('insertText', false, text)) el.setRangeText(text, a, b, select);
+  if (text.length > UNDO_LIMIT || !document.execCommand('insertText', false, text)) el.setRangeText(text, a, b, select);
 }
 
 // the matches of the search in the highlighted text (::highlight(code-search)); the one selected - where Find

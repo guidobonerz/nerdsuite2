@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tokenize, detokenize } from '../public/js/basic/basic.js';
+import { tokenize, detokenize, fromC64Studio, isC64Studio } from '../public/js/basic/basic.js';
 import { DIALECTS } from '../public/js/basic/dialects.js';
 import { CONTROL_CODES, lookupControlCode, controlCodesFor } from '../public/js/basic/petscii.js';
 
-const PRG_DIALECTS = ['v2', 'v4', 'v35', 'v7', 'simons'];
+const PRG_DIALECTS = ['v2', 'v4', 'v35', 'v7', 'simons', 'tsb'];
 const bytes = (...a) => Uint8Array.from(a.flat());
 /** tokenized content of the first line (without link, line number and terminator) */
 const body = (src, opts) => {
@@ -143,6 +143,26 @@ test("Simons' BASIC tokens", () => {
   assert.deepEqual(body('10 hires'), [0x48, 0x49, 0x52, 0x45, 0x53]);
 });
 
+// TSB keeps the tokens of Simons' BASIC; some have other names, the free ones new keywords - as the table of
+// the TSB neo cartridge has them
+test('TSB tokens', () => {
+  assert.deepEqual(body('10 hires 0,1:end proc', { dialect: 'tsb' }), body('10 hires 0,1:end proc', { dialect: 'simons' }));
+  assert.deepEqual(body('10 color 0:center"x":cls:do null', { dialect: 'tsb' }),
+    [0x64, 0x1a, 0x20, 0x30, 0x3a, 0x64, 0x23, 0x22, 0x58, 0x22, 0x3a, 0x64, 0x3c, 0x3a, 0x64, 0x22, 0x20, 0x4e, 0x55, 0x4c, 0x4c]);
+  assert.deepEqual(body('10 x!:d!:map:monitor:mobcol', { dialect: 'tsb' }),
+    [0x64, 0x3d, 0x3a, 0x64, 0x54, 0x3a, 0x64, 0x3e, 0x3a, 0x64, 0x40, 0x3a, 0x64, 0x41]);
+  // MOB SET stays one token; MOB ON and MOB OFF are MOB and the tokens of ON and OFF
+  assert.deepEqual(body('10 mob set:mob on:mob off', { dialect: 'tsb' }), [0x64, 0x1d, 0x3a, 0x64, 0x68, 0x20, 0x91, 0x3a, 0x64, 0x68, 0x20, 0x64, 0x69]);
+  // the names of Simons' BASIC that TSB gave up are no keywords of it, and the other way round
+  assert.deepEqual(body('10 cls', { dialect: 'simons' }), [0x43, 0x4c, 0x53]);
+  assert.ok(!DIALECTS.tsb.keywords.some(k => ['colour', 'centre', 'secure', 'disapa', 'mob off'].includes(k.name)));
+  assert.equal(detokenize(bytes(0x01, 0x08, 0x08, 0x08, 0x0a, 0x00, 0x64, 0x22, 0x00, 0x00, 0x00), { dialect: 'tsb' }), '10 do\n');
+  // the dialects name the cartridge their interpreter comes on (mimic plugs it in)
+  assert.equal(DIALECTS.simons.cartridge, 'simons');
+  assert.equal(DIALECTS.tsb.cartridge, 'tsb');
+  assert.equal(DIALECTS.v2.cartridge, undefined);
+});
+
 const SAMPLES = {
   v2: `10 print "{clr}{wht}hello world{$a0}{rvs on}x{rvof}":goto 10
 20 for i=1 to 10 step 2:a$=left$("abc",2)+chr$(13):next i
@@ -197,6 +217,15 @@ const SAMPLES = {
 100 print inkey;lin;penx;peny;pot(1):x=joy:print insert("a","b",1)
 110 rem secure 0 is not tokenized here
 120 disapa:secure 0:trace 1:retrace:dump:find print:option 10
+`,
+  tsb: `10 color 0,0,1:cls:center "title",40:print at(5,5)"hello"
+20 proc start:exec start:end proc:call start
+30 repeat:x=x+1:until x>10:loop:exit if x>20:end loop
+40 if x then do
+50 print "yes":else:print "no"
+60 done:do null
+70 mob set 1,13,2,0,0:mobcol 1,7:mob on 1:mob off 1:mmob 1,100,100,0,0
+80 map 1,1,t$,c%:d! 100-200:x!:monitor
 `,
 };
 
@@ -283,4 +312,13 @@ test('dialect tables are well-formed', () => {
   assert.equal(DIALECTS.v2.keywords.length, 77);
   assert.equal(DIALECTS.v7.keywords.filter((k) => Array.isArray(k.token)).length, 9 + 35);
   assert.equal(DIALECTS.simons.keywords.filter((k) => Array.isArray(k.token)).length, 116); // 127 slots minus 11 unused ">>" placeholders
+  assert.equal(DIALECTS.tsb.keywords.filter((k) => Array.isArray(k.token)).length, 121);    // 127 slots minus 6 unused ">" placeholders
+});
+
+test('a file of C64Studio: the header, capitals as plain letters, the screen codes of the strings', () => {
+  // the quote mode of the C64: a control code shows as a reversed character (U+EE00 + screen code)
+  const src = '#C64Studio.MetaData.BASIC:2049,BASIC V2\r\n10 PRINT"HELLO ":W=*2\r\n';
+  assert.equal(fromC64Studio(src), '10 print"{home}{wht}hello W{shift-pound}":w=~*2\n');
+  assert.ok(isC64Studio(src));
+  assert.deepEqual(body(src), [0x99, 0x22, 0x13, 0x05, 0x48, 0x45, 0x4c, 0x4c, 0x4f, 0x20, 0xd7, 0xa9, 0x22, 0x3a, 0x57, 0xb2, 0xff, 0xac, 0x32]);
 });

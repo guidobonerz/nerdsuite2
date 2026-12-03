@@ -17,7 +17,7 @@ import { MANIFEST, PROJECT_FORMAT, readManifest, makeManifest, migrateProject } 
 // the text files: the sources of the code editor (assembler, BASIC, includes, C for the compiler of a
 // toolchain), the project settings and the hidden model of the graphics (assets.json, see assets.js) - .adv: the
 // scripts of a project of before, kept as files
-export const SOURCE_EXT = ['.asm', '.a', '.s', '.inc', '.bas', '.c', '.h', '.txt', '.cfg'];
+export const SOURCE_EXT = ['.asm', '.a', '.s', '.inc', '.rat', '.bas', '.c', '.h', '.txt', '.cfg'];
 export const SCRIPT_EXT = ['.adv', '.json', ...SOURCE_EXT];
 // the charsets, the pictures of the bitmap editor, the songs of the sound editor, the graphics files of the scripts
 // (.gfx: a screen of a project before format 2, which the importer renames to .scr - migrate.js)

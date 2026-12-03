@@ -86,6 +86,7 @@ export function mnemonicDoc(cpu, name, desc) {
   name = name.toLowerCase();
   if (String(cpu).toLowerCase() === 'z80') return z80Doc(name, desc);
   if (CPU_ALIASES[String(cpu).toLowerCase()] === 'm68k') return m68kDoc(name, desc);
+  if (CPU_ALIASES[String(cpu).toLowerCase()] === 'f8') return f8Doc(name, desc);
   const modes = tableOf(cpu)?.[name];
   if (!modes) return null;
   const c816 = /65816/.test(cpu);
@@ -146,6 +147,20 @@ function m68kDoc(name, desc) {
     title: name, desc: desc ?? m.desc,
     modes: (m.modes ?? []).map(op => ({ syntax: op === 'implied' ? name : `${name} ${op}` })),
     notes: ['.b .w .l the size (without one .w), .s a short branch · ea: dn an (an) (an)+ -(an) d(an) d(an,xn) abs.w abs.l d(pc) d(pc,xn) #n'],
+  };
+}
+
+// the F8 (the Saba Videoplay): the operands of an instruction and the flags of W it changes (O Z C S)
+const NAMES_F8 = ['O', 'Z', 'C', 'S'];
+const FLAG_F8 = { O: 'overflow', Z: 'zero', C: 'carry', S: 'sign (set: positive)' };
+function f8Doc(name, desc) {
+  const m = MNEMONICS.f8?.find(x => x.name === name);
+  if (!m) return null;
+  return {
+    title: name, desc: desc ?? m.desc,
+    modes: (m.modes ?? []).map(op => ({ syntax: op === 'implied' ? name : `${name} ${op}` })),
+    flags: { names: NAMES_F8, effects: [...(m.flags ?? '')].map((c, k) => (c === '-' ? null : { name: NAMES_F8[k], flag: FLAG_F8[NAMES_F8[k]], effect: EFFECT[c] })).filter(Boolean) },
+    notes: [m.note, 'r = 0-11 j hu hl, or s i d: the register ISAR points at · n a byte · nn a word, the upper byte first'].filter(Boolean),
   };
 }
 
@@ -334,7 +349,7 @@ for (let n = 0; n < 8; n++) {
   OPERATION[`bbs${n}`] = `branch if bit ${n} of M = 1`;
 }
 // what an instruction does; the NMOS 6502's asr is the undocumented ALR
-export const operationOf = (cpu, name) => (CPU_ALIASES[String(cpu).toLowerCase()] === 'm68k' ? null
+export const operationOf = (cpu, name) => (['m68k', 'f8'].includes(CPU_ALIASES[String(cpu).toLowerCase()]) ? null
   : name === 'asr' && /^(6510|nmos6502)$/i.test(String(cpu)) ? OPERATION.alr : OPERATION[name] ?? null);
 
 // a value with what it is on the machine: the register or the area it addresses (its bits), as hex, decimal

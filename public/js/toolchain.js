@@ -1,6 +1,6 @@
 // toolchain.js - the toolchain of a project: what Build, Run and Debug do with the main program.
-//   compiler   as the project sets it (ACME or KickAssembler, the tokenizer of a BASIC program), ACME,
-//              KickAssembler, or a command of the server (64tass, cc65, oscar64 ...)
+//   compiler   as the project sets it (rat, ACME or KickAssembler, the tokenizer of a BASIC program), rat,
+//              ACME, KickAssembler, or a command of the server (64tass, cc65, oscar64 ...)
 //   packer     none, Exomizer, pucrunch, Dali, or a command: the built program is packed
 //   emulator   VICE or the emulator of the platform, one chosen, or a command
 // The toolchains are set up in the Settings (settings.js) and kept on the server (backend/settings_api.go,
@@ -8,12 +8,13 @@
 // Without one: the compiler of the project, no packer, the emulator of the platform.
 
 import { signal } from './pui.js';
-import { buildProgram, readSettings, isBasic, assemblerOf } from './nsbuild.js';
+import { buildProgram, readSettings, isBasic, assemblerOf, compiledOf } from './nsbuild.js';
 import { allFiles, readBinary, toBase64, fromBase64 } from './project.js';
 import { platformOf } from './platforms.js';
 
 export const COMPILERS = [
   { id: 'project', name: 'As the project sets it' },
+  { id: 'rat', name: 'rat' },
   { id: 'acme', name: 'ACME' },
   { id: 'kickass', name: 'KickAssembler' },
   { id: 'command', name: 'A command…' },
@@ -82,7 +83,7 @@ const commandName = c => String(c ?? '').trim().split(/\s+/)[0]?.split(/[\\/]/).
 // the steps of a toolchain for a machine as names: ['ACME', 'Exomizer', 'VICE']
 export function chainSteps(tc, p, main) {
   const compiler = !tc || tc.compiler.kind === 'project'
-    ? (main && isBasic(main) ? 'BASIC' : main && assemblerOf(main) === 'kickass' ? 'KickAssembler' : 'ACME')
+    ? (main && isBasic(main) ? (compiledOf(main) ? 'BASIC compiler' : 'BASIC') : { kickass: 'KickAssembler', acme: 'ACME' }[main ? assemblerOf(main) : 'rat'] ?? 'rat')
     : tc.compiler.kind === 'command' ? commandName(tc.compiler.command) : nameOf(COMPILERS, tc.compiler.kind);
   const packer = !tc || tc.packer.kind === 'none' ? null : tc.packer.kind === 'command' ? commandName(tc.packer.command) : nameOf(PACKERS, tc.packer.kind);
   const kind = tc?.emulator.kind ?? 'auto';
@@ -145,7 +146,7 @@ export async function buildWith(tc, main, { over = new Map(), settings = readSet
     if (!main) return fail(main, 'no program to build: open a source or set the main program');
     r = await compileCommand(tc, main, platform, over);
   } else {
-    // ACME or KickAssembler for every source, the tokenizer for BASIC
+    // rat, ACME or KickAssembler for every source, the tokenizer for BASIC
     r = await buildProgram(main, { over, settings: kind === 'project' ? settings : { ...settings, assembler: kind, assemblers: {} } });
   }
   r.toolchain = tc;

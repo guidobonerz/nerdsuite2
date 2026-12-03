@@ -39,6 +39,9 @@ function isMnemonic(word, cpu) {
 // the 68000 (!cpu 68000): its registers
 const m68k = cpu => ['68000', 'm68k', 'mc68000'].includes(String(cpu).toLowerCase());
 const M68K_REG = /^(d[0-7]|a[0-7]|sp|pc|sr|ccr|usp)$/i;
+// the F8 (!cpu f8): its registers, and the names of the scratchpad registers
+const f8 = cpu => ['f8', '3850', 'f3850'].includes(String(cpu).toLowerCase());
+const F8_REG = /^(a|w|is|j|h|hu|hl|k|ku|kl|q|qu|ql|p|p0|dc|s|i|d)$/i;
 const NUM = /^(\$[0-9a-fA-F]+|0x[0-9a-fA-F]+|%[01.#]+|&[0-7]+|\d+(\.\d+)?)/;
 const IDENT = /^[.@]?[A-Za-z_][\w]*/;
 
@@ -75,7 +78,7 @@ export function lineTokens(line, cpu = '6502') {
         push('tok-kw', w);
         const size = (m68k(cpu) ? /^\.[bwls](?!\w)/i : /^\+[12]/).exec(line.slice(k));    // lda+2: the size forced, move.l: the size
         if (size) push('tok-kw', size[0]);
-      } else push(m68k(cpu) ? (M68K_REG.test(w) ? 'tok-kw' : 'tok-sym') : /^[xy]$/i.test(w) && /,\s*$/.test(line.slice(0, k)) ? 'tok-kw' : 'tok-sym', w);
+      } else push(m68k(cpu) ? (M68K_REG.test(w) ? 'tok-kw' : 'tok-sym') : f8(cpu) ? (F8_REG.test(w) && /^\s*(,|;|$)/.test(line.slice(k + w.length)) ? 'tok-kw' : 'tok-sym') : /^[xy]$/i.test(w) && /,\s*$/.test(line.slice(0, k)) ? 'tok-kw' : 'tok-sym', w);
       statement = false;
       continue;
     }

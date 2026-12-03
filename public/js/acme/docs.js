@@ -6,6 +6,7 @@
  */
 import { CPU_TABLES, CPU_ALIASES, MODE_SYNTAX, Z80_MNEMONICS } from './acme.js';
 import { M68K_MNEMONICS } from './m68k.js';
+import { F8_MNEMONICS } from './f8.js';
 
 const MNEMONIC_DESC = {
   adc: 'Add memory to accumulator with carry',
@@ -264,6 +265,42 @@ M68K_DOCS.dbra = ['Decrement and branch: loop until dn = -1 (dbf)', ['dn,label']
 MNEMONICS['68000'] = M68K_MNEMONICS.slice().sort().map(name => ({ name, desc: M68K_DOCS[name][0], modes: M68K_DOCS[name][1] }));
 MNEMONICS.m68k = MNEMONICS.mc68000 = MNEMONICS['68000'];
 
+// the Fairchild F8 (the Saba Videoplay, the Channel F): [description, operands, flags O Z C S, note] - r: a scratchpad
+// register 0-11, J, HU, HL, or S, I, D (the one ISAR points at; I and D count ISAR's low digit up or down after it)
+const F8_DOCS = {
+  lr: ['Load a register from another', ['a,r', 'r,a', 'a,ku', 'a,kl', 'a,qu', 'a,ql', 'ku,a', 'kl,a', 'qu,a', 'ql,a', 'a,is', 'is,a', 'k,p', 'p,k', 'p0,q', 'q,dc', 'dc,q', 'dc,h', 'h,dc', 'w,j', 'j,w'], '----',
+    'P is PC1 (the return address), P0 the program counter (lr p0,q jumps), DC the data counter; H, K and Q are the register pairs 10/11, 12/13, 14/15; lr w,j loads the flags'],
+  li: ['Load A with a byte', ['n'], '----'], lis: ['Load A with 0 to 15 (one byte)', ['n'], '----'], clr: ['Clear A', ['implied'], '----'],
+  lisu: ['Load the upper digit of ISAR (0-7)', ['n'], '----'], lisl: ['Load the lower digit of ISAR (0-7)', ['n'], '----'],
+  lm: ['Load A from the memory at DC, DC + 1', ['implied'], '----'], st: ['Store A to the memory at DC, DC + 1', ['implied'], '----'],
+  dci: ['Load DC with an address', ['nn'], '----'], xdc: ['Exchange DC and DC1', ['implied'], '----'],
+  adc: ['Add A (signed) to DC', ['implied'], '----'],
+  as: ['Add a scratchpad register to A', ['r'], '****'], asd: ['Add a scratchpad register to A, decimal', ['r'], '****', 'decimal: add $66 to one of the two numbers first'],
+  ai: ['Add a byte to A', ['n'], '****'], am: ['Add the memory at DC to A, DC + 1', ['implied'], '****'], amd: ['Add the memory at DC to A, decimal, DC + 1', ['implied'], '****'],
+  inc: ['Increment A', ['implied'], '****'], lnk: ['Add the carry to A', ['implied'], '****'],
+  ds: ['Decrement a scratchpad register', ['r'], '****', 'the carry is clear only when the register was 0: bnz loops until 0, bp until below 0'],
+  ns: ['AND a scratchpad register with A', ['r'], '0*0*'], ni: ['AND a byte with A', ['n'], '0*0*'], nm: ['AND the memory at DC with A, DC + 1', ['implied'], '0*0*'],
+  xs: ['Exclusive OR a scratchpad register with A', ['r'], '0*0*'], xi: ['Exclusive OR a byte with A', ['n'], '0*0*'], xm: ['Exclusive OR the memory at DC with A, DC + 1', ['implied'], '0*0*'],
+  oi: ['OR a byte with A', ['n'], '0*0*'], om: ['OR the memory at DC with A, DC + 1', ['implied'], '0*0*'],
+  ci: ['Compare a byte with A (n - A, flags only)', ['n'], '****'], cm: ['Compare the memory at DC with A (memory - A, flags only), DC + 1', ['implied'], '****'],
+  com: ['Complement (invert) A', ['implied'], '0*0*'],
+  sr: ['Shift A right by 1 or 4', ['1', '4'], '0*0*'], sl: ['Shift A left by 1 or 4', ['1', '4'], '0*0*'],
+  in: ['Read a port into A', ['port'], '0*0*'], ins: ['Read a port 0, 1 or 4-15 into A (one byte)', ['port'], '0*0*'],
+  out: ['Write A to a port', ['port'], '----'], outs: ['Write A to a port 0, 1 or 4-15 (one byte)', ['port'], '----'],
+  pi: ['Call a subroutine: the return address to PC1 (P)', ['nn'], '----', 'A is lost; there is no stack - a subroutine that calls another saves P first (lr k,p ... pk)'],
+  pk: ['Call the subroutine at the address in K - or return to it', ['implied'], '----'],
+  pop: ['Return from a subroutine: PC1 (P) to the program counter', ['implied'], '----'],
+  jmp: ['Jump', ['nn'], '----', 'A is lost (it holds the upper byte of the address)'],
+  br: ['Branch always', ['label'], '----'], bp: ['Branch if positive (S set: bit 7 of the result clear)', ['label'], '----'], bm: ['Branch if minus', ['label'], '----'],
+  bc: ['Branch if carry', ['label'], '----'], bnc: ['Branch if no carry', ['label'], '----'], bz: ['Branch if zero', ['label'], '----'], bnz: ['Branch if not zero', ['label'], '----'],
+  bno: ['Branch if no overflow', ['label'], '----'], br7: ['Branch if the lower digit of ISAR is not 7', ['label'], '----'],
+  bt: ['Branch if one of the flags of the mask is set (4: zero, 2: carry, 1: positive)', ['mask,label'], '----'],
+  bf: ['Branch if none of the flags of the mask is set (8: overflow, 4: zero, 2: carry, 1: positive)', ['mask,label'], '----'],
+  di: ['Disable interrupts', ['implied'], '----'], ei: ['Enable interrupts', ['implied'], '----'], nop: ['No operation', ['implied'], '----'],
+};
+MNEMONICS.f8 = F8_MNEMONICS.slice().sort().map(name => ({ name, desc: F8_DOCS[name][0], modes: F8_DOCS[name][1], flags: F8_DOCS[name][2], note: F8_DOCS[name][3] }));
+MNEMONICS['3850'] = MNEMONICS.f3850 = MNEMONICS.f8;
+
 export const CPUS = [
   { name: '6502', desc: 'MOS 6502, documented opcodes only (default)', supported: true },
   { name: 'nmos6502', desc: 'NMOS 6502 including undocumented ("illegal") opcodes', supported: true },
@@ -273,6 +310,7 @@ export const CPUS = [
   { name: 'w65c02', desc: 'WDC 65C02: r65c02 plus wai/stp', supported: true },
   { name: 'z80', desc: 'Zilog Z80 (Zilog syntax, incl. undocumented ixh/ixl/iyh/iyl and sll)', supported: true },
   { name: '68000', desc: 'Motorola 68000 (the Amiga): Motorola syntax - move.l d0,(a0)+; dc.b/dc.w/dc.l, ds, even (alias m68k)', supported: true },
+  { name: 'f8', desc: 'Fairchild F8 (the Saba Videoplay, the Channel F): Fairchild\'s mnemonics - lr a,3; li $2a; pi sub; bnz loop', supported: true },
   { name: '65816', desc: 'WDC 65816 (SNES): long addresses, [dp], sr,s, mvn/mvp; !al/!as and !rl/!rs set the size of immediates', supported: true },
   { name: '65ce02', desc: 'CSG 65CE02: r65c02 plus the Z register, (zp),z, 16 bit branches (lbxx, bsr), word instructions', supported: true },
   { name: '4502', desc: 'CSG 4502 (C65): 65ce02 with map and eom', supported: true },
@@ -284,7 +322,7 @@ const po = (names, syntax, desc) => names.map(n => ({ name: '!' + n, syntax: syn
 
 /** Every supported pseudo opcode including aliases. */
 export const PSEUDO_OPS = [
-  ...po(['to'], '$ "file", cbm|plain|apple|xex|amsdos|zx81|trs80|adf', 'Set output file name and format (cbm: 2-byte load address, xex: Atari, amsdos: CPC, zx81: a .p file with the code in a REM line at $4082, trs80: a TRS-80 /CMD file, adf: a bootable Amiga disk, the code in its boot block)'),
+  ...po(['to'], '$ "file", cbm|plain|apple|xex|amsdos|zx81|trs80|adf|macdsk|tap', 'Set output file name and format (cbm: 2-byte load address, xex: Atari, amsdos: CPC, zx81: a .p file with the code in a REM line at $4082, trs80: a TRS-80 /CMD file, adf: a bootable Amiga disk, the code in its boot block)'),
   ...po(['byte', 'by', '8', '08'], '$ value [, value ...]', 'Insert 8-bit values'),
   ...po(['word', 'wo', '16', 'le16'], '$ value [, value ...]', 'Insert 16-bit values, little endian'),
   ...po(['be16'], '$ value [, value ...]', 'Insert 16-bit values, big endian'),

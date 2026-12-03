@@ -4,23 +4,44 @@ package mimic
 // /api/vice, so that the debugger of the IDE (vice.js, debugview.js) works with either:
 //   GET  events                 the events: status, stopped, resumed, checkpoint, jam, exit, log
 //   GET  status                 { available, exe, running, connected, stopped, pc, machine, version }
-//   POST start { machine, model, args, exe }, stop, pause, continue, step { count, over }, return,
+//   POST start { machine, model, args, exe, cartridge }, stop, pause, continue, step { count, over }, return,
 //        reset { hard }, joystick { port, value }, keyboard { text } (the CPC, the Atari, the ZX81)
 //   POST load { name, prg (base64), run } - a .prg; or { name, data (base64), format, load, exec }: format
 //        "prg", "xex" (the Atari), "amsdos-bin" (a CPC binary: poked and CALLed), "cpc-ascii" (a BASIC
 //        listing on a disc, RUN), "atascii-lst" (an Atari BASIC listing, typed in, RUN), "a26" (a 2600
 //        cartridge: inserted, the console powers up), "adf" (an Amiga disk: into DF0:, a hard reset boots it),
-//        "zx81-p" (a ZX81 .P file: into the tape slot, LOAD "" typed - it runs the line its NXTLIN names)
+//        "zx81-p" (a ZX81 .P file: into the tape slot, LOAD "" typed - it runs the line its NXTLIN names),
+//        "nes", "sfc", "col", "vec" (a cartridge of the NES, the SNES, the ColecoVision, the Vectrex: inserted,
+//        the machine powers up), "apple-bin" (an Apple II binary with its DOS 3.3 header: poked, CALLed),
+//        "macdsk" (a Macintosh 400K/800K disk: into the internal drive, a hard reset boots its boot blocks),
+//        "apple-ascii" (an Applesoft listing: typed into the Apple II, RUN)
+//   start's cartridge: a BASIC extension of the C64 plugged in ("simons", "tsb" - cartridges.go; status.cartridge)
 //   start's machine: mimic's id (atari8, zx81 ...; "atari800xl" is taken for atari8), model: mimic's
-//        (800xl, 130xe, 800 ...; 500; zx81, ts1000)
+//        (800xl, 130xe, 800 ...; 500; zx81, ts1000; iie, iiplus; plus)
 //   GET  registers, POST registers { a: 1, ... }; GET memory ?start&end&bank, POST memory { start,
-//        data (base64), bank } - bank: a memory space of mimic (GET banks); GET display
+//        data (base64), bank } - bank: a memory space of mimic (GET banks); GET display;
+//   GET  disasm ?start&count  mimic's disassembly of the machine's CPU (the 6809 of the Vectrex)
 //   GET  stream ?fps&screen     WebSocket: the raw stream of mimic's preview server, passed through (its
 //        messages: crates/emu-preview/src/raw.rs of mimic - palette indices, only the changed lines)
 //   GET/POST checkpoints, GET/POST/PUT/PATCH/DELETE checkpoints/<id>
-// keyboard types on the CPC, the Atari and the ZX81 only (key events of their keyboards): 501 for the others.
+//   The BASIC debugger (machines whose BASIC mimic follows: status.basic { dialect, granularity }; the C64,
+//   the VIC-20, the PET; with its cartridge Simons' BASIC and TSB on the C64): a stop carries
+//   basic { mode, line, statement, depth, kind, step, bp }
+//   GET  basic                  { info, list { lines [{ line, addr, text, statements, raw }], current },
+//        vars { vars }, stack { frames, depth }, breaks [{ bp, line, statement, enabled, hits }] }
+//   GET  basic/array ?name&first&count, POST basic/var { name, index, value }
+//   POST basic/breaks { line, statement, enabled } -> { bp }, POST basic/breaks/<bp> { enabled },
+//        DELETE basic/breaks/<bp>
+//   POST basic/step { kind: statement | line | over | out } -> the stop, or { running: true } when the
+//        program has not come to it yet (an INPUT waits); POST basic/runto { line, statement }
+// keyboard types on the machines with a keyboard table (the CPC, the Atari, the ZX81, the Apple II, the ZX Spectrum, the MSX, the
+// BBC Micro, the TRS-80, the TI-99/4A, the MEGA65): 501 for the others.
+// More formats of load: "tap" (a ZX Spectrum tape: LOAD "" typed), "msx-rom", "ti99-cart" and "chf" (cartridges; chf: a Videocart
+// of the Saba Videoplay / the Fairchild Channel F, whose F8 has PC0 as pc), "imsai-bin" (a memory
+// image at 0), "trs80-cmd", "bbc-bin" and "cbm" on the MEGA65 (poked in, started by a typed SYSTEM, CALL or SYS), "msx-ascii",
+// "bbc-ascii", "trs80-ascii" and "ti-ascii" (BASIC listings, typed in and RUN).
 // Numbers may be sent as 49152, "49152", "$c000" or "0xc000"; flags as true, 1, "1" or "true". Addresses go
-// to $ffff, on the Amiga to $ffffff (register values to $ffffffff); a memory read is 64 KB at most.
+// to $ffff, on the Amiga, the Macintosh and the SNES to $ffffff (register values of the 68000 to $ffffffff); a memory read is 64 KB at most.
 
 import (
 	"encoding/base64"
@@ -112,6 +133,10 @@ type apiStatus struct {
 	PC        *int    `json:"pc"`
 	Machine   *string `json:"machine"`
 	Version   *string `json:"version"`
+	// the BASIC debugger of the machine: { dialect, granularity, space }, null when it has none
+	Basic *basicInfo `json:"basic"`
+	// the BASIC extension plugged in as a cartridge (simons, tsb), null: none
+	Cartridge *string `json:"cartridge"`
 }
 
 func (a *API) status() apiStatus { return a.statusOf(a.b.status()) }
@@ -122,7 +147,7 @@ func (a *API) statusOf(s status) apiStatus {
 		exe = strp(FindExecutable(a.env.Settings))
 	}
 	return apiStatus{Available: exe != nil, Exe: exe, Running: s.Running, Connected: s.Connected, Stopped: s.Stopped,
-		PC: s.PC, Machine: s.Machine, Version: s.Version}
+		PC: s.PC, Machine: s.Machine, Version: s.Version, Basic: s.Basic, Cartridge: s.Cartridge}
 }
 
 // ---------------------------------------------------------------- the events
@@ -390,6 +415,27 @@ var okBody = map[string]any{"ok": true}
 const adfSize = 901120
 
 var checkpointPath = regexp.MustCompile(`^/checkpoints/([0-9]+)$`)
+var basicBreakPath = regexp.MustCompile(`^/basic/breaks/([0-9]+)$`)
+
+// basicLineTop: the highest line number a BASIC breakpoint takes (mimic: 32 bits; no dialect goes further)
+const basicLineTop = 0xffffff
+
+// basicPlace: the line and, when given, the statement (0: the first) of a request
+func basicPlace(body map[string]any) (map[string]any, error) {
+	line, err := num(body["line"], "line", 0, basicLineTop, nil)
+	if err != nil {
+		return nil, err
+	}
+	args := map[string]any{"line": line}
+	if body["statement"] != nil {
+		st, err := num(body["statement"], "statement", 0, 0xffff, nil)
+		if err != nil {
+			return nil, err
+		}
+		args["statement"] = st
+	}
+	return args, nil
+}
 
 // load: a program into the machine, by its format
 func (a *API) load(w http.ResponseWriter, body map[string]any) error {
@@ -423,18 +469,58 @@ func (a *API) load(w http.ResponseWriter, body map[string]any) error {
 	}
 	switch {
 	case format == "prg" && slices.Contains(Commodore, machine), format == "xex" && machine == "atari8",
-		format == "a26" && machine == "atari2600":
+		format == "a26" && machine == "atari2600", format == "nes" && machine == "nes", format == "sfc" && machine == "snes",
+		format == "col" && machine == "coleco", format == "vec" && machine == "vectrex",
+		format == "msx-rom" && machine == "msx", format == "ti99-cart" && machine == "ti99", format == "imsai-bin" && machine == "imsai",
+		format == "chf" && machine == "channelf":
 		if format == "prg" && len(data) < 3 {
 			return mErr(400, "'prg' must contain a load address and data")
 		}
 		if format != "prg" {
 			name = stem + "." + format
 		}
+		// mimic knows a cartridge file by a few extensions (.crt, .car, .a26, .vec - media-backends: kind_for)
+		// and its slot reads the image for what it is: the NES, the SNES, the ColecoVision, the MSX and the
+		// TI-99/4A and the Videoplay get .crt; the IMSAI's program slot takes a .bin (loaded to address 0)
+		switch format {
+		case "nes", "sfc", "col", "msx-rom", "ti99-cart", "chf":
+			name = stem + ".crt"
+		case "imsai-bin":
+			name = stem + ".bin"
+		}
 		file, err := writeTemp(a.tmpDir, name, data)
 		if err != nil {
 			return err
 		}
 		_, err = a.b.load(file, flag(body["run"], true))
+		return answer(w, a.status(), err)
+	case format == "apple-bin" && machine == "apple2":
+		// a DOS 3.3 binary file: the load address and the length before the code (ACME's apple format)
+		if len(data) < 5 {
+			return mErr(400, "an Apple II binary holds its load address, its length and the code: %d bytes are too few", len(data))
+		}
+		at, n := int(data[0])|int(data[1])<<8, int(data[2])|int(data[3])<<8
+		code := data[4:]
+		if n > 0 && n <= len(code) {
+			code = code[:n]
+		}
+		start := at
+		if exec, err := opt("exec"); err != nil {
+			return err
+		} else if exec != nil {
+			start = *exec
+		}
+		_, err := a.b.loadBinary(code, at, start)
+		return answer(w, a.status(), err)
+	case format == "macdsk" && machine == "mac":
+		if len(data) != 409600 && len(data) != 819200 {
+			return mErr(400, "a Macintosh disk image is 409600 (400K) or 819200 (800K) bytes, not %d", len(data))
+		}
+		file, err := writeTemp(a.tmpDir, stem+".dsk", data)
+		if err != nil {
+			return err
+		}
+		_, err = a.b.loadADF(file)
 		return answer(w, a.status(), err)
 	case format == "amsdos-bin" && machine == "cpc":
 		load, err := opt("load")
@@ -451,8 +537,58 @@ func (a *API) load(w http.ResponseWriter, body map[string]any) error {
 		}
 		_, err = a.b.loadBinary(code, at, start)
 		return answer(w, a.status(), err)
-	case format == "atascii-lst" && machine == "atari8":
+	case format == "atascii-lst" && machine == "atari8", format == "apple-ascii" && machine == "apple2",
+		format == "msx-ascii" && machine == "msx", format == "bbc-ascii" && machine == "bbc",
+		format == "trs80-ascii" && machine == "trs80", format == "ti-ascii" && machine == "ti99":
 		_, err := a.b.loadListing(data)
+		return answer(w, a.status(), err)
+	case format == "bbc-bin" && machine == "bbc":
+		// the code as it lies in the memory: load is where, exec where it starts
+		load, err := opt("load")
+		if err != nil {
+			return err
+		}
+		if load == nil {
+			return mErr(400, "a BBC Micro binary needs its load address ('load')")
+		}
+		start := *load
+		if exec, err := opt("exec"); err != nil {
+			return err
+		} else if exec != nil {
+			start = *exec
+		}
+		_, err = a.b.loadBinary(data, *load, start)
+		return answer(w, a.status(), err)
+	case format == "trs80-cmd" && machine == "trs80":
+		blocks, entry, err := cmdBlocks(data)
+		if err != nil {
+			return mErr(400, "%v", err)
+		}
+		_, err = a.b.loadBlocks(blocks, entry)
+		return answer(w, a.status(), err)
+	case (format == "cbm" || format == "prg") && machine == "mega65":
+		// a .prg: its load address before the code; SYS starts it at exec (else at the load address)
+		if len(data) < 3 {
+			return mErr(400, "'prg' must contain a load address and data")
+		}
+		at := int(data[0]) | int(data[1])<<8
+		start := at
+		if exec, err := opt("exec"); err != nil {
+			return err
+		} else if exec != nil {
+			start = *exec
+		}
+		_, err := a.b.loadBinary(data[2:], at, start)
+		return answer(w, a.status(), err)
+	case format == "tap" && machine == "spectrum":
+		if len(data) < 4 {
+			return mErr(400, "a .TAP file holds blocks with their lengths: %d bytes are too few", len(data))
+		}
+		file, err := writeTemp(a.tmpDir, stem+".tap", data)
+		if err != nil {
+			return err
+		}
+		_, err = a.b.loadTape(file)
 		return answer(w, a.status(), err)
 	case format == "cpc-ascii" && machine == "cpc":
 		dsk, run, err := emu.CPCDisk(stem, "ascii", data, nil, nil)
@@ -487,6 +623,46 @@ func (a *API) load(w http.ResponseWriter, body map[string]any) error {
 		return answer(w, a.status(), err)
 	}
 	return mErr(400, "mimic's %s does not load the format '%s'", machine, format)
+}
+
+// cmdBlocks: the load blocks of a TRS-80 /CMD file (type 1: a length, an address, the bytes; a length of 0, 1
+// or 2 means 256, 257 or 258) and its entry (type 2); other records are skipped
+func cmdBlocks(data []byte) ([]memBlock, int, error) {
+	var blocks []memBlock
+	entry := -1
+	for i := 0; i+1 < len(data); {
+		kind, n := data[i], int(data[i+1])
+		i += 2
+		switch kind {
+		case 0x01:
+			if n < 3 {
+				n += 256
+			}
+			if i+n > len(data) {
+				return nil, 0, fmt.Errorf("the /CMD file ends in a block")
+			}
+			blocks = append(blocks, memBlock{int(data[i]) | int(data[i+1])<<8, data[i+2 : i+n]})
+			i += n
+		case 0x02:
+			if i+2 > len(data) {
+				return nil, 0, fmt.Errorf("the /CMD file ends in its entry")
+			}
+			entry = int(data[i]) | int(data[i+1])<<8
+			i = len(data)
+		default:
+			if n == 0 {
+				n = 256
+			}
+			i += n
+		}
+	}
+	if len(blocks) == 0 {
+		return nil, 0, fmt.Errorf("the /CMD file holds no code")
+	}
+	if entry < 0 {
+		entry = blocks[0].at
+	}
+	return blocks, entry, nil
 }
 
 func (a *API) route(w http.ResponseWriter, r *http.Request, path string) error {
@@ -541,7 +717,8 @@ func (a *API) route(w http.ResponseWriter, r *http.Request, path string) error {
 		}
 		exe, _ := body["exe"].(string)
 		model, _ := body["model"].(string)
-		if _, err := a.b.start(startOpts{machine: machine, model: model, exe: exe, args: args}); err != nil {
+		cartridge, _ := body["cartridge"].(string)
+		if _, err := a.b.start(startOpts{machine: machine, model: model, exe: exe, args: args, cartridge: cartridge}); err != nil {
 			return err
 		}
 		return ok(w, a.status())
@@ -616,6 +793,21 @@ func (a *API) route(w http.ResponseWriter, r *http.Request, path string) error {
 			return err
 		}
 		return ok(w, map[string]any{"start": start, "end": end, "data": base64.StdEncoding.EncodeToString(data)})
+	case "GET /disasm":
+		start, err := num(query("start"), "start", 0, top, &zero)
+		if err != nil {
+			return err
+		}
+		def := 32
+		count, err := num(query("count"), "count", 1, 256, &def)
+		if err != nil {
+			return err
+		}
+		lines, err := a.b.disassemble(start, count)
+		if err != nil {
+			return err
+		}
+		return ok(w, map[string]any{"start": start, "lines": lines})
 	case "POST /memory":
 		start, err := num(body["start"], "start", 0, top, nil)
 		if err != nil {
@@ -687,6 +879,82 @@ func (a *API) route(w http.ResponseWriter, r *http.Request, path string) error {
 			return err
 		}
 		return ok(w, okBody)
+	case "GET /basic":
+		v, err := a.b.basicView()
+		return answer(w, v, err)
+	case "GET /basic/array":
+		name, _ := query("name").(string)
+		if name == "" {
+			return mErr(400, "'name' is missing")
+		}
+		first, err := num(query("first"), "first", 0, 0xffffff, &zero)
+		if err != nil {
+			return err
+		}
+		def := 256
+		count, err := num(query("count"), "count", 1, 4096, &def)
+		if err != nil {
+			return err
+		}
+		v, err := a.b.basicCall("basic_array", map[string]any{"name": name, "first": first, "count": count})
+		return answer(w, v, err)
+	case "POST /basic/var":
+		name, _ := body["name"].(string)
+		if name == "" {
+			return mErr(400, "'name' is missing")
+		}
+		args := map[string]any{"name": name}
+		switch body["value"].(type) {
+		case float64, string:
+			args["value"] = body["value"]
+		default:
+			return mErr(400, "'value' must be a number or a string")
+		}
+		if body["index"] != nil {
+			index, err := num(body["index"], "index", 0, 0xffffff, nil)
+			if err != nil {
+				return err
+			}
+			args["index"] = index
+		}
+		if _, err := a.b.basicCall("basic_set_var", args); err != nil {
+			return err
+		}
+		return ok(w, okBody)
+	case "POST /basic/breaks":
+		args, err := basicPlace(body)
+		if err != nil {
+			return err
+		}
+		args["enabled"] = flag(body["enabled"], true)
+		v, err := a.b.basicCall("basic_break_add", args)
+		return answer(w, v, err)
+	case "POST /basic/step":
+		kind, _ := body["kind"].(string)
+		if kind == "" {
+			kind = "line"
+		}
+		if !slices.Contains([]string{"statement", "line", "over", "out"}, kind) {
+			return mErr(400, "'kind' is statement, line, over or out")
+		}
+		s, stopped, err := a.b.basicStep(kind)
+		if err != nil {
+			return err
+		}
+		if !stopped {
+			return ok(w, map[string]any{"running": true})
+		}
+		return ok(w, s)
+	case "POST /basic/runto":
+		// runs until the program reaches the line: its stop comes as an event
+		args, err := basicPlace(body)
+		if err != nil {
+			return err
+		}
+		if _, err := a.b.basicCall("basic_run_to", args); err != nil {
+			return err
+		}
+		return ok(w, a.status())
 	case "POST /joystick":
 		two := 2
 		port, err := num(body["port"], "port", 1, 2, &two)
@@ -703,6 +971,24 @@ func (a *API) route(w http.ResponseWriter, r *http.Request, path string) error {
 		return ok(w, okBody)
 	}
 
+	if m := basicBreakPath.FindStringSubmatch(sub); m != nil {
+		n, err := strconv.ParseUint(m[1], 10, 32)
+		if err != nil {
+			return mErr(400, "'id' must be a number")
+		}
+		switch method {
+		case "POST", "PUT", "PATCH":
+			if _, err := a.b.basicCall("basic_break_enable", map[string]any{"bp": n, "enabled": flag(body["enabled"], true)}); err != nil {
+				return err
+			}
+			return ok(w, okBody)
+		case "DELETE":
+			if _, err := a.b.basicCall("basic_break_remove", map[string]any{"bp": n}); err != nil {
+				return err
+			}
+			return ok(w, okBody)
+		}
+	}
 	if m := checkpointPath.FindStringSubmatch(sub); m != nil {
 		n, err := strconv.ParseUint(m[1], 10, 32)
 		if err != nil {

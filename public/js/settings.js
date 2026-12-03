@@ -4,7 +4,7 @@
 //   Colours     the colour, bold and italic of each kind of token (directives, mnemonics, strings ...)
 //   Toolchains  compiler › packer › emulator: what Build and Run do with the program (toolchain.js);
 //               a project picks one in its settings
-//   Tools       where the server finds VICE, KickAssembler, Java, the packers and the other emulators, and
+//   Tools       where the server finds VICE, mimic, rat, KickAssembler, Java, the packers and the other emulators, and
 //               which emulator runs a platform (backend/settings_api.go, ~/.nerdsuite/settings.json)
 // The editor settings are kept in this browser and take effect at once, as CSS variables on the root
 // (nerdsuite.css: --code-*, --syn-*); the tools are saved on the server when a field is left.
@@ -122,7 +122,8 @@ async function api(method, data) {
   if (!res.ok) throw new Error(json.error || `${res.status} ${res.statusText}`);
   return json;
 }
-const PLATFORM_NAMES = { c64: 'Commodore 64', c128: 'Commodore 128', vic20: 'VIC-20', plus4: 'Plus/4', c16: 'Commodore 16', pet: 'PET / CBM', atari: 'Atari 8-bit', cpc: 'Amstrad / Schneider CPC', vcs: 'Atari 2600 (VCS)', nes: 'NES', snes: 'SNES', zx81: 'Sinclair ZX81', trs80: 'TRS-80', bbc: 'BBC Micro', amiga: 'Amiga 500' };
+const PLATFORM_NAMES = { c64: 'Commodore 64', c128: 'Commodore 128', vic20: 'VIC-20', plus4: 'Plus/4', c16: 'Commodore 16', pet: 'PET / CBM', atari: 'Atari 8-bit', cpc: 'Amstrad / Schneider CPC', vcs: 'Atari 2600 (VCS)', nes: 'NES', snes: 'SNES', zx81: 'Sinclair ZX81', trs80: 'TRS-80', bbc: 'BBC Micro', amiga: 'Amiga', coleco: 'ColecoVision', vectrex: 'Vectrex', apple2: 'Apple II', mac: 'Macintosh',
+  spectrum: 'Sinclair ZX Spectrum', msx: 'MSX', ti99: 'TI-99/4A', imsai: 'IMSAI 8080', mega65: 'MEGA65', channelf: 'Saba Videoplay / Channel F' };
 // a path set that the program found does not come from: the default or the PATH stood in
 const strayed = t => t.value && t.found && !t.found.toLowerCase().replace(/\\/g, '/').startsWith(t.value.toLowerCase().replace(/\\/g, '/').replace(/\/+$/, ''));
 
@@ -144,6 +145,7 @@ const SECTIONS = [
 const c64 = (name, compiler, packer, extra = {}) => ({ name, machine: 'c64', compiler, packer, emulator: { kind: 'auto', command: '' }, ...extra });
 const PRESETS = [
   { label: 'Empty: the compiler of the project', make: () => ({ name: 'New toolchain', machine: '', compiler: { kind: 'project', command: '' }, packer: { kind: 'none', command: '', args: '' }, emulator: { kind: 'auto', command: '' } }) },
+  { label: 'rat › Exomizer › VICE (C64)', make: () => c64('rat packed', { kind: 'rat', command: '' }, { kind: 'exomizer', command: '', args: '' }) },
   { label: 'ACME › Exomizer › VICE (C64)', make: () => c64('ACME packed', { kind: 'acme', command: '' }, { kind: 'exomizer', command: '', args: '' }) },
   { label: 'KickAssembler › Exomizer › VICE (C64)', make: () => c64('KickAssembler packed', { kind: 'kickass', command: '' }, { kind: 'exomizer', command: '', args: '' }) },
   { label: '64tass › VICE (C64)', make: () => c64('64tass', { kind: 'command', command: '64tass --cbm-prg -o {out} {main}' }, { kind: 'none', command: '', args: '' }) },

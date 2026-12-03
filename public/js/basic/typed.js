@@ -14,7 +14,7 @@ import { DIALECTS } from './dialects.js';
 import { parseControlCode } from './basic.js';
 
 // the output of a dialect that holds tokens (basic/dialects.js output)
-const TOKENS = new Set(['prg', 'zx81-p']);
+const TOKENS = new Set(['prg', 'zx81-p', 'spectrum-tap']);
 export const tokenBased = dialect => TOKENS.has(DIALECTS[dialect]?.output);
 
 // the keywords in the order the Commodore tokenizer tries them: the table of the one byte tokens, then
@@ -68,7 +68,7 @@ function walk(line, dialect, step) {
     for (let i = from; i < end; i++) step(i, i + 1, 1);
     return;
   }
-  const zx = DIALECTS[dialect]?.output === 'zx81-p';
+  const zx = ['zx81-p', 'spectrum-tap'].includes(DIALECTS[dialect]?.output);
   const byFirst = firstLetters(dialect);
   const keys = zx ? null : shortest(dialect);
   const low = line.toLowerCase();

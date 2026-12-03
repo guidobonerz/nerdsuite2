@@ -2,8 +2,9 @@
 # macOS the server (Go: vet, build, tests) and the IDE (Node: its tests) are tested, the binaries are
 # built (one file per system: the Go server with the IDE built in, tools/dist.mjs), each starts on its
 # system (tools/smoke.mjs), then a release with them. Pushes to branches and pull requests run nothing;
-# a run by hand (Actions > CI > Run workflow) builds and tests the same, its binaries are the artifacts
-# of the run, no release.
+# a run by hand (Actions > CI > Run workflow) only tests: the binaries of a version are built for a new
+# tag alone - a tag pushed for the first time (one moved to another commit builds nothing: its release
+# is there already).
 name: CI
 
 on:
@@ -68,6 +69,7 @@ jobs:
   dist:
     name: Binaries
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && github.event.created
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +97,7 @@ jobs:
   dist-macos:
     name: Binary macOS
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && github.event.created
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -133,14 +136,14 @@ jobs:
         run: |
           node tools/smoke.mjs dist/nerdsuite-*-${{ matrix.system }} --version "$VERSION"
 
-  # the release of a version - a pushed tag v* only: the binaries of the three systems. The artifacts and
+  # the release of a version - a new tag v* only: the binaries of the three systems. The artifacts and
   # a download lose the executable bit, so macOS and Linux are also packed in a .tar.gz, which keeps it; the
   # quarantine of macOS (no Developer ID, no notarization) and SmartScreen of Windows (not signed) only the
   # user can pass - the notes say how
   release:
     name: Release
     needs: smoke
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && github.event.created
     runs-on: ubuntu-latest
     permissions:
       contents: write

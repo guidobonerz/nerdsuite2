@@ -66,9 +66,25 @@ import (
 // Commodore: the Commodore platforms of the IDE mimic runs - their ids are mimic's --machine ids
 var Commodore = []string{"c64", "c128", "vic20", "plus4", "c16", "pet"}
 
-// Machines: mimic's --machine ids the IDE starts (the Atari 400/800/XL/XE, the Atari 2600, the CPC, the Amiga
-// and the ZX81 besides the Commodore ones)
-var Machines = append(append([]string{}, Commodore...), "atari8", "atari2600", "cpc", "amiga", "zx81")
+// Machines: mimic's --machine ids the IDE starts (the Atari 400/800/XL/XE, the Atari 2600, the CPC, the Amiga,
+// the ZX81, the NES, the SNES, the ColecoVision, the Vectrex, the Apple II, the Macintosh, the ZX Spectrum, the
+// MSX, the TI-99/4A, the TRS-80, the BBC Micro, the MEGA65, the IMSAI 8080, the Archimedes and the Saba Videoplay /
+// Fairchild Channel F besides the Commodore ones)
+var Machines = append(append([]string{}, Commodore...), "atari8", "atari2600", "cpc", "amiga", "zx81", "nes", "snes", "coleco", "vectrex", "apple2", "mac",
+	"spectrum", "msx", "ti99", "trs80", "bbc", "mega65", "imsai", "archimedes", "channelf")
+
+// Only: the platforms of the IDE (the ids of the launcher, backend/emu) only mimic runs - no other emulator is
+// started for them
+var Only = []string{"coleco", "vectrex", "apple2", "mac", "spectrum", "msx", "ti99", "imsai", "archimedes", "channelf"}
+
+// Runs: whether mimic runs a platform of the launcher (its id) besides the launcher's emulators
+func Runs(platform string) bool {
+	switch platform {
+	case "atari", "vcs", "cpc", "amiga", "zx81", "nes", "snes", "trs80", "bbc", "mega65":
+		return true
+	}
+	return false
+}
 
 // machineAliases: older ids of mimic's machines - the Atari 8-bit was "atari800xl"
 var machineAliases = map[string]string{"atari800xl": "atari8"}
@@ -76,15 +92,21 @@ var machineAliases = map[string]string{"atari800xl": "atari8"}
 // addrTop, valueTop: the highest address of the machine's CPU (the 68000 of the Amiga: 24 bits) and the
 // highest value of its registers (the 68000: 32 bits)
 func addrTop(machine string) int {
-	if machine == "amiga" {
+	switch machine {
+	case "amiga", "mac", "snes": // the 68000: 24 bits; the 65816 of the SNES: a 24 bit PC (bank and address)
 		return 0xffffff
+	case "archimedes": // the ARM2: 26 bits
+		return 0x3ffffff
 	}
 	return 0xffff
 }
 
 func valueTop(machine string) int {
-	if machine == "amiga" {
+	switch machine {
+	case "amiga", "mac", "archimedes":
 		return 0xffffffff
+	case "snes":
+		return 0xffffff
 	}
 	return 0xffff
 }
@@ -121,6 +143,118 @@ func romDir(exe string) string {
 		return d
 	}
 	return ""
+}
+
+// romFolders: the folders of a ROM folder mimic looks into for a machine (crates/media-backends/src/roms.rs)
+var romFolders = map[string][]string{"c16": {"c16", "plus4"}, "atari8": {"atari8", "atari800xl", "atari"}, "cpc": {"cpc", "amstrad"},
+	"archimedes": {"archimedes", "riscos", "acorn"}, "zx81": {"zx81", "sinclair"}, "trs80": {"trs80", "trs-80", "tandy"},
+	"spectrum": {"spectrum", "zxspectrum", "sinclair"}, "coleco": {"coleco", "colecovision"}, "msx": {"msx", "msx1", "msx2"},
+	"ti99": {"ti99", "ti-99", "ti994a"}, "mega65": {"mega65", "m65"}, "snes": {"snes", "sfc", "superfamicom"},
+	"apple2": {"apple2", "apple", "appleii"}, "mac": {"mac", "macintosh", "apple"}}
+
+// romDirFor: the ROM folder mimic is told for a machine - the one next to the program when it holds the
+// machine's ROMs, or when the user has no folder of their own (EMU_ROM_DIR, ~/.mimic/roms: mimic looks there
+// when it is told none); "" leaves the choice to mimic. A machine without ROMs (the 2600, the NES) has no
+// folder: the one next to the program is named as before
+func romDirFor(exe, machine string) string {
+	d := romDir(exe)
+	if d == "" {
+		return ""
+	}
+	folders := romFolders[machine]
+	if folders == nil {
+		folders = []string{machine}
+	}
+	holds := func(dir string) bool { // a folder with a file in it (an empty one holds no ROM)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return false
+		}
+		for _, e := range entries {
+			if !e.IsDir() {
+				return true
+			}
+		}
+		return false
+	}
+	for _, f := range folders {
+		if holds(filepath.Join(d, f)) {
+			return d
+		}
+	}
+	own := os.Getenv("EMU_ROM_DIR")
+	if own == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			own = filepath.Join(home, ".mimic", "roms")
+		}
+	}
+	for _, f := range folders {
+		if own != "" && holds(filepath.Join(own, f)) {
+			return ""
+		}
+	}
+	return d
+}
+
+// romArgs: --rom ROLE=FILE for the ROMs mimic finds by their file names only (crates/media-backends/src/roms.rs:
+// macplus.rom, coleco.rom ...) when the folder names them otherwise, as dumps come: the Macintosh's by its model
+// and the size of the image, the ColecoVision's 8K BIOS by its size. A file mimic would find itself is named
+// too: no harm. The latest of several (MacPlus v1, v2, v3: v3), not the FDHD variant of the SE
+func romArgs(romDir, machine, model string) []string {
+	find := func(dirs []string, size int64, words ...string) string {
+		var found []string
+		for _, dir := range dirs {
+			entries, err := os.ReadDir(filepath.Join(romDir, dir))
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				info, err := e.Info()
+				if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+					continue
+				}
+				name := strings.ToLower(e.Name())
+				if strings.Contains(name, "fdhd") {
+					continue
+				}
+				ok := len(words) == 0
+				for _, w := range words {
+					if strings.Contains(name, w) {
+						ok = true
+					}
+				}
+				if ok {
+					found = append(found, filepath.Join(romDir, dir, e.Name()))
+				}
+			}
+		}
+		if len(found) == 0 {
+			return ""
+		}
+		sort.Strings(found)
+		return found[len(found)-1]
+	}
+	var role, file string
+	switch machine {
+	case "mac":
+		dirs := []string{"mac", "macintosh"}
+		switch model {
+		case "128k":
+			role, file = "mac128k", find(dirs, 65536, "128")
+		case "512k":
+			role, file = "mac512k", find(dirs, 65536, "512")
+		case "se":
+			role, file = "macse", find(dirs, 262144, "se")
+		default:
+			role, file = "macplus", find(dirs, 131072, "plus")
+		}
+	case "coleco":
+		role, file = "coleco", find([]string{"coleco", "colecovision"}, 8192)
+	}
+	if file == "" {
+		return nil
+	}
+	return []string{"--rom", role + "=" + file}
 }
 
 func getFreePort() (int, error) {
@@ -170,13 +304,16 @@ func (r regs) MarshalJSON() ([]byte, error) {
 }
 
 // ideName, mimicName: S and P of the 6502 are sp and fl in the IDE (as VICE names them); mimic takes SP
-// for the 6502's S as well, so sp is SP for the Z80 and the 6502
+// for the 6502's S as well, so sp is SP for the Z80 and the 6502. The program counter of the F8 (the Saba
+// Videoplay) is PC0: pc in the IDE, and mimic takes PC for it
 func ideName(n string) string {
 	switch n = strings.ToLower(n); n {
 	case "s":
 		return "sp"
 	case "p":
 		return "fl"
+	case "pc0":
+		return "pc"
 	}
 	return n
 }
@@ -190,8 +327,28 @@ func mimicName(n string) string {
 }
 
 type stopInfo struct {
-	PC        *int `json:"pc"`
-	Registers regs `json:"registers"`
+	PC        *int      `json:"pc"`
+	Registers regs      `json:"registers"`
+	Basic     *basicPos `json:"basic,omitempty"` // where the BASIC program is (machines whose BASIC mimic follows)
+}
+
+// basicInfo: the BASIC interpreter of the machine as mimic describes it (basic_info)
+type basicInfo struct {
+	Dialect     string `json:"dialect"`
+	Granularity string `json:"granularity"` // statement | line: what a step and a breakpoint can tell apart
+	Space       int    `json:"space"`
+}
+
+// basicPos: where the BASIC program is at a stop - mode inactive | direct | running - and, when BASIC
+// ended the run, why: kind basic_break (bp) or basic_step (step: statement, line, over, out, run_to)
+type basicPos struct {
+	Mode      string  `json:"mode"`
+	Line      *int    `json:"line"`
+	Statement *int    `json:"statement"`
+	Depth     int     `json:"depth"`
+	Kind      string  `json:"kind,omitempty"`
+	Step      string  `json:"step,omitempty"`
+	BP        *uint32 `json:"bp,omitempty"`
 }
 
 type pcEvent struct {
@@ -242,6 +399,8 @@ type status struct {
 	Machine   *string `json:"machine"`
 	Version   *string `json:"version"`
 	Exe       *string `json:"exe"`
+	Basic     *basicInfo
+	Cartridge *string // the BASIC extension plugged in as a cartridge (cartridges.go), nil: none
 }
 
 // bank: a memory space of the main CPU
@@ -307,6 +466,10 @@ func (w *logWriter) Write(p []byte) (int, error) {
 	w.b.mu.Lock()
 	for _, line := range strings.Split(ansi.ReplaceAllString(string(p), ""), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
+			// the reason of an exit: the first line that names an error (mimic: "error: ...", then its usage), else the last
+			if w.b.lastLog == "" || !strings.HasPrefix(strings.ToLower(w.b.lastLog), "error") {
+				w.b.lastLog = line
+			}
 			w.b.emit("log", logEvent{Text: line})
 		}
 	}
@@ -343,6 +506,7 @@ type message struct {
 		Kind string  `json:"kind"`
 		BP   *uint32 `json:"bp"`
 		PC   *int    `json:"pc"`
+		Step string  `json:"step"` // basic_step
 	} `json:"reason"`
 	Machine string `json:"machine"`
 	Version int    `json:"version"`
@@ -366,6 +530,7 @@ type bridge struct {
 	proc        *proc
 	exited      bool
 	machine     string
+	model       string
 	exe         string
 	previewPort int
 
@@ -379,14 +544,18 @@ type bridge struct {
 	stopped   bool
 	pc        *int
 	spaces    []space
+	basic     *basicInfo // the BASIC debugger of the machine (mimic's protocol 11), nil: none
+	cartridge string     // the BASIC extension mimic was started with as a cartridge (cartridges.go), "": none
 	waiters   []chan stopInfo
 	cps       map[uint32]*checkpoint
 	bpOf      map[uint32]uint32 // mimic breakpoint -> checkpoint
 	nextCP    uint32
+	lastLog   string // the first error line mimic printed, else its last line (the reason when it exits during startup)
+	command   string // the command line mimic was started with
 	slotProg  *int
-	slotDisk  *int // drive A of the CPC, DF0: of the Amiga
-	slotCart  *int // the cartridge of the 2600
-	slotTape  *int // the tape of the ZX81 (a .P file, read by the LOAD trap)
+	slotDisk  *int // drive A of the CPC, DF0: of the Amiga, the internal drive of the Macintosh
+	slotCart  *int // the cartridge of the 2600, the NES, the SNES, the ColecoVision, the Vectrex, the MSX and the TI-99/4A
+	slotTape  *int // the tape of the ZX81 (a .P file, read by the LOAD trap) and the ZX Spectrum (a TAP file)
 }
 
 func newBridge(st *core.Settings, opts bridgeOptions) *bridge {
@@ -410,6 +579,7 @@ func newBridge(st *core.Settings, opts bridgeOptions) *bridge {
 // reset: a new connection (mu held)
 func (b *bridge) reset() {
 	b.conn = nil
+	b.lastLog = ""
 	b.connected = false
 	b.pending = map[uint64]chan reply{}
 	b.nextID = 1
@@ -417,6 +587,7 @@ func (b *bridge) reset() {
 	b.stopped = false
 	b.pc = nil
 	b.spaces = nil
+	b.basic = nil
 	b.waiters = nil
 	b.cps = map[uint32]*checkpoint{}
 	b.bpOf = map[uint32]uint32{}
@@ -446,6 +617,10 @@ func (b *bridge) statusLocked() status {
 	s := status{Running: r, Connected: b.connected, Version: b.version, Exe: strp(b.exe)}
 	if r {
 		s.Machine = strp(b.machine)
+		s.Basic = b.basic
+		if b.cartridge != "" {
+			s.Cartridge = strp(b.cartridge)
+		}
 		s.PC = b.pc
 		s.Stopped = b.connected && b.stopped
 	}
@@ -461,12 +636,13 @@ func (b *bridge) status() status {
 // ------------------------------------------------------------ lifecycle
 
 // startOpts: the machine and its model ("" - mimic's default), a program instead of the one found, more
-// arguments
+// arguments; cartridge: a BASIC extension of the C64 plugged in from the start (cartridges.go: simons, tsb)
 type startOpts struct {
-	machine string
-	model   string
-	exe     string
-	args    []string
+	machine   string
+	model     string
+	exe       string
+	args      []string
+	cartridge string
 }
 
 func (b *bridge) start(o startOpts) (status, error) {
@@ -484,6 +660,19 @@ func (b *bridge) start(o startOpts) (status, error) {
 	if exe == "" {
 		return status{}, mErr(404, "mimic not found: set MIMIC to mimic.exe or its folder")
 	}
+	var cart string
+	if o.cartridge != "" {
+		c, known := basicCartridge(o.cartridge)
+		if !known {
+			return status{}, mErr(400, "unknown cartridge '%s' (simons or tsb)", o.cartridge)
+		}
+		if o.machine != "c64" {
+			return status{}, mErr(400, "%s is a cartridge of the C64, not of the %s", c.Name, o.machine)
+		}
+		if cart = FindCartridge(b.st, c.ID, exe); cart == "" {
+			return status{}, mErr(404, "the cartridge of %s was not found: name its .crt image in the Settings (%s), or put it into ~/.mimic", c.Name, c.Env)
+		}
+	}
 	debugPort, err := getFreePort()
 	if err != nil {
 		return status{}, err
@@ -496,12 +685,19 @@ func (b *bridge) start(o startOpts) (status, error) {
 	if o.model != "" {
 		args = append(args, "--model", o.model)
 	}
-	if d := romDir(exe); d != "" {
+	if d := romDirFor(exe, o.machine); d != "" {
 		args = append(args, "--rom-dir", d)
+		args = append(args, romArgs(d, o.machine, o.model)...)
 	}
 	args = append(args, "--debug", fmt.Sprintf("127.0.0.1:%d", debugPort), "--preview", fmt.Sprintf("127.0.0.1:%d", previewPort))
 	if strings.Contains(strings.ToLower(filepath.Base(exe)), "headless") {
 		args = append(args, "--run") // the desktop program runs from the start, mimic-headless only so
+	}
+	// the picture through mimic's "lite" monitor profile, every time; a --crt among the arguments of the start
+	// (the platform's, a toolchain's) comes later on the command line and wins
+	args = append(args, "--crt", "lite")
+	if cart != "" {
+		args = append(args, "--cart", cart)
 	}
 	args = append(args, o.args...)
 
@@ -509,7 +705,10 @@ func (b *bridge) start(o startOpts) (status, error) {
 	b.reset()
 	b.exited = false
 	b.machine = o.machine
+	b.model = o.model
+	b.cartridge = o.cartridge
 	b.exe = exe
+	b.command = core.FormatCommand(exe, args)
 	b.previewPort = previewPort
 	b.mu.Unlock()
 	p, err := b.opts.spawn(exe, args, &logWriter{b})
@@ -553,7 +752,13 @@ func (b *bridge) connect(port int) error {
 	last := "timeout"
 	for time.Since(t0) < b.opts.connectTimeout {
 		if !b.running() {
-			return mErr(500, "mimic exited during startup")
+			b.mu.Lock()
+			last, command := b.lastLog, b.command
+			b.mu.Unlock()
+			if last != "" {
+				return mErr(500, "mimic exited during startup: %s (started as %s)", last, command)
+			}
+			return mErr(500, "mimic exited during startup (started as %s)", command)
 		}
 		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
 		if err != nil {
@@ -607,21 +812,27 @@ func (b *bridge) handshake() error {
 	if err != nil {
 		return err
 	}
+	// the BASIC debugger: a machine without one (or an older mimic) answers with an error
+	var basic *basicInfo
+	if bi := (basicInfo{}); b.call("basic_info", nil, &bi, 0) == nil && bi.Dialect != "" {
+		basic = &bi
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.basic = basic
 	b.spaces = info.Spaces
 	b.stopped = !info.Running
 	for _, s := range slots {
 		if s.Kind == "Program" {
 			b.slotProg = intp(s.ID)
 		}
-		if s.Kind == "Disk" && (s.Name == "drive A" || s.Name == "DF0:") {
+		if s.Kind == "Disk" && (s.Name == "drive A" || s.Name == "DF0:" || s.Name == "internal") {
 			b.slotDisk = intp(s.ID)
 		}
-		if s.Kind == "Cartridge" && b.machine == "atari2600" {
+		if s.Kind == "Cartridge" && cartridgeMachine(b.machine) && b.slotCart == nil { // the first one: cartridge 1 of the MSX
 			b.slotCart = intp(s.ID)
 		}
-		if s.Kind == "Tape" && b.machine == "zx81" {
+		if s.Kind == "Tape" && (b.machine == "zx81" || b.machine == "spectrum") && b.slotTape == nil {
 			b.slotTape = intp(s.ID)
 		}
 	}
@@ -731,6 +942,10 @@ func (b *bridge) eventLoop(events chan message) {
 
 func (b *bridge) onStopped(m message) {
 	rs, _ := b.readRegs()
+	basic := b.basicPos()
+	if basic != nil && m.Reason != nil && strings.HasPrefix(m.Reason.Kind, "basic_") {
+		basic.Kind, basic.Step, basic.BP = m.Reason.Kind, m.Reason.Step, m.Reason.BP
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.stopped = true
@@ -748,7 +963,7 @@ func (b *bridge) onStopped(m message) {
 			rs = regs{{"pc", *pc}}
 		}
 	}
-	s := stopInfo{PC: pc, Registers: rs}
+	s := stopInfo{PC: pc, Registers: rs, Basic: basic}
 	if m.Reason != nil {
 		switch m.Reason.Kind {
 		case "cpu_jam":
@@ -876,13 +1091,29 @@ func (b *bridge) stopState() (stopInfo, error) {
 	if err != nil {
 		return stopInfo{}, err
 	}
+	basic := b.basicPos()
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.stopped = true
 	if pc, ok := rs.get("pc"); ok {
 		b.pc = intp(pc)
 	}
-	return stopInfo{PC: b.pc, Registers: rs}, nil
+	return stopInfo{PC: b.pc, Registers: rs, Basic: basic}, nil
+}
+
+// basicPos: where the BASIC program is (basic_state); nil for a machine without the BASIC debugger
+func (b *bridge) basicPos() *basicPos {
+	b.mu.Lock()
+	has := b.basic != nil
+	b.mu.Unlock()
+	if !has {
+		return nil
+	}
+	var p basicPos
+	if b.call("basic_state", nil, &p, 0) != nil {
+		return nil
+	}
+	return &p
 }
 
 // awaitStop: runs an asynchronous command and waits for the stop that ends it
@@ -912,9 +1143,11 @@ func (b *bridge) awaitStop(cmd string, args map[string]any) (stopInfo, error) {
 		return s, nil
 	case <-time.After(b.opts.stopTimeout):
 		drop()
-		return stopInfo{}, mErr(504, "emulator did not stop in time (still running)")
+		return stopInfo{}, errStillRunning
 	}
 }
+
+var errStillRunning = mErr(504, "emulator did not stop in time (still running)")
 
 func (b *bridge) pause() (stopInfo, error) {
 	var s stopInfo
@@ -980,6 +1213,66 @@ func (b *bridge) stepReturn() (stopInfo, error) {
 	return s, err
 }
 
+// ------------------------------------------------------------ the BASIC debugger
+
+// basicCall: a basic_* command of mimic, its result as it came
+func (b *bridge) basicCall(cmd string, args map[string]any) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := b.exclusive(func() error {
+		b.mu.Lock()
+		has := b.basic != nil
+		b.mu.Unlock()
+		if !has {
+			return mErr(400, "this machine of mimic has no BASIC debugger (it needs mimic's debug protocol 11 and a machine whose BASIC it follows)")
+		}
+		return b.call(cmd, args, &out, 0)
+	})
+	return out, err
+}
+
+// basicView: what the debugger shows of the BASIC program in one answer - the listing with where the
+// program is, the variables, the GOSUB / FOR stack and the breakpoints
+func (b *bridge) basicView() (map[string]json.RawMessage, error) {
+	out := map[string]json.RawMessage{}
+	for key, cmd := range map[string]string{"list": "basic_list", "vars": "basic_vars", "stack": "basic_stack", "breaks": "basic_break_list"} {
+		r, err := b.basicCall(cmd, nil)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = r
+	}
+	// the dialect anew: a BASIC extension (Simons' BASIC, TSB) is part of it once its cartridge has hooked
+	// the interpreter - not yet when mimic was asked at the start
+	if r, err := b.basicCall("basic_info", nil); err == nil {
+		if bi := (basicInfo{}); json.Unmarshal(r, &bi) == nil && bi.Dialect != "" {
+			b.mu.Lock()
+			b.basic = &bi
+			b.mu.Unlock()
+		}
+	}
+	b.mu.Lock()
+	info, _ := json.Marshal(b.basic)
+	b.mu.Unlock()
+	out["info"] = info
+	return out, nil
+}
+
+// basicStep: a step of the BASIC program - kind statement, line (into subroutines), over (the next line at
+// this GOSUB depth) or out (until the subroutine returned). stopped false: the program still runs (an INPUT
+// waits, a long loop) - the step stays armed, its stop comes as an event
+func (b *bridge) basicStep(kind string) (s stopInfo, stopped bool, err error) {
+	err = b.exclusive(func() error {
+		var err error
+		s, err = b.awaitStop("basic_step", map[string]any{"kind": kind})
+		if err == errStillRunning {
+			return nil
+		}
+		stopped = err == nil
+		return err
+	})
+	return s, stopped, err
+}
+
 // resetCPU: a reset, then it runs (as VICE does)
 func (b *bridge) resetCPU(hard bool) (status, error) {
 	kind := "soft"
@@ -1017,21 +1310,64 @@ func (b *bridge) load(file string, run bool) (status, error) {
 		if !run {
 			return nil
 		}
-		return b.call("resume", nil, nil, 0)
+		if err := b.call("resume", nil, nil, 0); err != nil {
+			return err
+		}
+		if b.machineIs() == "ti99" {
+			// the title screen: any key, then the cartridge in the list (1 is TI BASIC, 2 the cartridge's first program)
+			return b.tiMenu("2")
+		}
+		return nil
 	})
 	return b.status(), err
 }
 
+// tiMenu: the TI-99/4A from its title screen to an entry of its list - a key, then the entry's digit
+func (b *bridge) tiMenu(entry string) error {
+	if err := b.runFrames(bootFrames["ti99"]); err != nil {
+		return err
+	}
+	for _, text := range []string{" ", entry} {
+		if err := b.call("input", map[string]any{"events": tiKeyboard.typed(text)}, nil, 0); err != nil {
+			return err
+		}
+		if err := b.runFrames(60); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cartridgeMachine: the machines whose programs are cartridges in mimic's cartridge slot
+func cartridgeMachine(m string) bool {
+	switch m {
+	case "atari2600", "nes", "snes", "coleco", "vectrex", "msx", "ti99", "channelf":
+		return true
+	}
+	return false
+}
+
 // bootFrames: the frames from a reset to BASIC's Ready - the CPC takes about a second; the Atari at least
-// these, then READY on its screen (atariReady); the ZX81 clears and tests its 16K first
-var bootFrames = map[string]int{"cpc": 100, "atari8": 30, "zx81": 250}
+// these, then READY on its screen (atariReady); the ZX81 clears and tests its 16K first; the Apple II (started
+// without a disk controller: --option slot6=none, else the autostart ROM waits for a disk) shows the ] of
+// Applesoft after a few frames - the IIe tests its RAM first
+//
+// The ZX Spectrum shows its copyright line (the 128K and the +2 their menu) after its RAM test; the MSX its logo,
+// then BASIC; the BBC Micro its banner at once; the TRS-80 asks for the memory size (the Model III for the
+// cassette speed first: bootText answers); the TI-99/4A shows its title screen; the MEGA65 its banner
+var bootFrames = map[string]int{"cpc": 100, "atari8": 30, "zx81": 250, "apple2": 150,
+	"spectrum": 200, "msx": 400, "bbc": 150, "trs80": 100, "ti99": 150, "mega65": 350}
 
 // resetKind: the reset that starts BASIC - the Atari needs a cold start (BASIC is in when it powers up)
-var resetKind = map[string]string{"cpc": "soft", "atari8": "hard", "zx81": "hard"}
+var resetKind = map[string]string{"cpc": "soft", "atari8": "hard", "zx81": "hard", "apple2": "hard",
+	"spectrum": "hard", "msx": "hard", "bbc": "hard", "trs80": "hard", "ti99": "hard", "mega65": "hard"}
 
 // keyCount: the key codes of the machine's keyboard (the CPC's matrix; the Atari's POKEY codes, SHIFT,
-// CONTROL, BREAK, START, SELECT, OPTION; the ZX81's 8 x 5 matrix)
-var keyCount = map[string]int{"cpc": 80, "atari8": 70, "zx81": 40}
+// CONTROL, BREAK, START, SELECT, OPTION; the ZX81's 8 x 5 matrix; the Apple II's keys are ASCII codes - none
+// is released, a reset clears its latch)
+// (the TI-99/4A's key 48 is ALPHA LOCK, a latching key: left alone)
+var keyCount = map[string]int{"cpc": 80, "atari8": 70, "zx81": 40, "apple2": 0,
+	"spectrum": 40, "msx": 88, "bbc": 0x80, "trs80": 64, "ti99": 48, "mega65": 72}
 
 // boot: a reset, then it runs until BASIC is up (in an operation)
 func (b *bridge) boot() error {
@@ -1050,7 +1386,27 @@ func (b *bridge) boot() error {
 	for k := 0; k < keyCount[machine]; k++ {
 		up = append(up, map[string]any{"target": "keyboard", "delay": 0, "event": map[string]any{"type": "key", "key": k, "down": false}})
 	}
-	if err := b.call("input", map[string]any{"events": up}, nil, 0); err != nil {
+	if len(up) > 0 {
+		if err := b.call("input", map[string]any{"events": up}, nil, 0); err != nil {
+			return err
+		}
+	}
+	b.mu.Lock()
+	model := b.model
+	b.mu.Unlock()
+	// the TRS-80 Model III boots its drive 0 and waits for a disk: BREAK held as it powers up takes it to
+	// the ROM's BASIC
+	held := -1
+	if machine == "trs80" && model == "3" {
+		held = trs80Break
+	}
+	hold := func(down bool) error {
+		if held < 0 {
+			return nil
+		}
+		return b.call("input", map[string]any{"events": []any{map[string]any{"target": "keyboard", "delay": 0, "event": map[string]any{"type": "key", "key": held, "down": down}}}}, nil, 0)
+	}
+	if err := hold(true); err != nil {
 		return err
 	}
 	if err := b.call("resume", nil, nil, 0); err != nil {
@@ -1058,6 +1414,26 @@ func (b *bridge) boot() error {
 	}
 	if st.Beam == nil {
 		time.Sleep(2 * time.Second)
+		return nil
+	}
+	if machine != "atari8" {
+		if err := b.runFrames(bootFrames[machine]); err != nil {
+			return err
+		}
+		if err := hold(false); err != nil {
+			return err
+		}
+		if held >= 0 {
+			if err := b.runFrames(20); err != nil {
+				return err
+			}
+		}
+		if text, frames := bootText(machine, model); text != "" {
+			if err := b.call("input", map[string]any{"events": keyboards[machine].typed(text)}, nil, 0); err != nil {
+				return err
+			}
+			return b.runFrames(frames)
+		}
 		return nil
 	}
 	for t0 := time.Now(); time.Since(t0) < 20*time.Second; time.Sleep(50 * time.Millisecond) {
@@ -1070,9 +1446,6 @@ func (b *bridge) boot() error {
 		if beam.Frame < st.Beam.Frame+bootFrames[machine] {
 			continue
 		}
-		if machine != "atari8" {
-			return nil
-		}
 		// the Atari: its cold start takes as long as the OS waits for a disc - READY on the screen tells
 		if ready, err := b.atariReady(); err != nil || ready {
 			return err
@@ -1081,26 +1454,77 @@ func (b *bridge) boot() error {
 	return mErr(504, "the machine did not boot in time")
 }
 
-// loadBinary: a reset, BASIC up, the code into the RAM at at, CALL start typed (the CPC)
-func (b *bridge) loadBinary(body []byte, at, start int) (status, error) {
-	err := b.exclusive(func() error {
-		if b.machineIs() != "cpc" {
-			return mErr(400, "binaries without a program slot are loaded on the CPC only")
+// runFrames: the running machine shows n more frames (40 s at most: mimic-headless runs as fast as it can,
+// the desktop program in real time)
+func (b *bridge) runFrames(n int) error {
+	type beamAt struct {
+		Frame int `json:"frame"`
+	}
+	var from beamAt
+	if err := b.call("beam", nil, &from, 0); err != nil {
+		return err
+	}
+	for t0 := time.Now(); time.Since(t0) < 40*time.Second; time.Sleep(30 * time.Millisecond) {
+		var now beamAt
+		if err := b.call("beam", nil, &now, 0); err != nil {
+			return err
 		}
-		if len(body) == 0 || at+len(body) > 0x10000 {
-			return mErr(400, "the program does not fit at $%04x", at)
+		if now.Frame >= from.Frame+n {
+			return nil
+		}
+	}
+	return mErr(504, "the machine did not boot in time")
+}
+
+// memBlock: bytes for an address of the RAM
+type memBlock struct {
+	at   int
+	data []byte
+}
+
+// loadBinary: a reset, BASIC up, the code into the RAM at at, then the command that starts it typed - the CPC:
+// Locomotive BASIC's CALL &addr; the Apple II: Applesoft's CALL addr; the BBC Micro: CALL &addr; the TRS-80:
+// SYSTEM and /addr at its *? prompt; the MEGA65: SYS addr
+func (b *bridge) loadBinary(body []byte, at, start int) (status, error) {
+	return b.loadBlocks([]memBlock{{at, body}}, start)
+}
+
+func (b *bridge) loadBlocks(blocks []memBlock, start int) (status, error) {
+	err := b.exclusive(func() error {
+		var call string
+		switch b.machineIs() {
+		case "cpc", "bbc":
+			call = fmt.Sprintf("CALL &%X\r", start)
+		case "apple2":
+			call = fmt.Sprintf("CALL %d\r", start)
+		case "trs80":
+			call = fmt.Sprintf("SYSTEM\r/%d\r", start)
+		case "mega65":
+			call = fmt.Sprintf("SYS %d\r", start)
+		default:
+			return mErr(400, "binaries without a program slot are loaded on the CPC, the Apple II, the BBC Micro, the TRS-80 and the MEGA65 only")
+		}
+		if len(blocks) == 0 {
+			return mErr(400, "the program is empty")
+		}
+		for _, bl := range blocks {
+			if len(bl.data) == 0 || bl.at+len(bl.data) > 0x10000 {
+				return mErr(400, "the program does not fit at $%04x", bl.at)
+			}
 		}
 		if err := b.boot(); err != nil {
 			return err
 		}
-		list := make([]int, len(body))
-		for i, v := range body {
-			list[i] = int(v)
+		for _, bl := range blocks {
+			list := make([]int, len(bl.data))
+			for i, v := range bl.data {
+				list[i] = int(v)
+			}
+			if err := b.call("poke", map[string]any{"addr": bl.at, "bytes": list}, nil, 0); err != nil {
+				return err
+			}
 		}
-		if err := b.call("poke", map[string]any{"addr": at, "bytes": list}, nil, 0); err != nil {
-			return err
-		}
-		return b.call("input", map[string]any{"events": cpcKeyboard.typed(fmt.Sprintf("CALL &%X\r", start))}, nil, 0)
+		return b.call("input", map[string]any{"events": keyboards[b.machineIs()].typed(call)}, nil, 0)
 	})
 	return b.status(), err
 }
@@ -1126,14 +1550,15 @@ func (b *bridge) loadDisk(file, runName string) (status, error) {
 	return b.status(), err
 }
 
-// loadADF: the disk into DF0:, then a hard reset - Kickstart boots it (the Amiga)
+// loadADF: the disk into DF0: (the Amiga) or the internal drive (the Macintosh), then a hard reset - Kickstart
+// boots it; the Macintosh ROM loads the two boot blocks of the disk and calls their code
 func (b *bridge) loadADF(file string) (status, error) {
 	err := b.exclusive(func() error {
 		b.mu.Lock()
 		slot := b.slotDisk
 		b.mu.Unlock()
-		if slot == nil || b.machineIs() != "amiga" {
-			return mErr(400, "ADF disks boot on the Amiga only")
+		if m := b.machineIs(); slot == nil || (m != "amiga" && m != "mac") {
+			return mErr(400, "boot disks boot on the Amiga (ADF) and the Macintosh (a 400K or 800K image) only")
 		}
 		if err := b.call("insert_media", map[string]any{"slot": *slot, "path": file}, nil, 15*time.Second); err != nil {
 			return err
@@ -1153,8 +1578,9 @@ func (b *bridge) loadTape(file string) (status, error) {
 		b.mu.Lock()
 		slot := b.slotTape
 		b.mu.Unlock()
-		if slot == nil || b.machineIs() != "zx81" {
-			return mErr(400, ".P files load on the ZX81 only")
+		machine := b.machineIs()
+		if slot == nil || (machine != "zx81" && machine != "spectrum") {
+			return mErr(400, "tapes load on the ZX81 (.P) and the ZX Spectrum (.TAP) only")
 		}
 		if err := b.boot(); err != nil {
 			return err
@@ -1162,8 +1588,16 @@ func (b *bridge) loadTape(file string) (status, error) {
 		if err := b.call("insert_media", map[string]any{"slot": *slot, "path": file}, nil, 15*time.Second); err != nil {
 			return err
 		}
-		// in K mode the J key is LOAD
-		return b.call("input", map[string]any{"events": zx81Keyboard.typed("J\"\"\r")}, nil, 0)
+		// in K mode the J key is LOAD; the 128K and the +2 start in their menu: ENTER takes its first entry, the
+		// Tape Loader
+		text := "J\"\"\r"
+		b.mu.Lock()
+		model := b.model
+		b.mu.Unlock()
+		if machine == "spectrum" && (model == "128k" || model == "plus2") {
+			text = "\r"
+		}
+		return b.call("input", map[string]any{"events": keyboards[machine].typed(text)}, nil, 0)
 	})
 	return b.status(), err
 }
@@ -1192,33 +1626,46 @@ func (b *bridge) atariReady() (bool, error) {
 	return false, nil
 }
 
-// loadListing: a cold start into Atari BASIC, the listing typed line by line, then RUN (the Atari: its BASIC
-// takes no file without a DOS)
+// loadListing: a cold start into BASIC, the listing typed line by line, then RUN - the Atari (its BASIC takes no
+// file without a DOS; the listing in ATASCII) and the Apple II (Applesoft; the listing in ASCII, CR line ends)
 func (b *bridge) loadListing(listing []byte) (status, error) {
 	err := b.exclusive(func() error {
-		if b.machineIs() != "atari8" {
-			return mErr(400, "BASIC listings are typed into the Atari only")
+		machine := b.machineIs()
+		if !listingMachine(machine) {
+			return mErr(400, "BASIC listings are typed into the Atari, the Apple II, the MSX, the BBC Micro, the TRS-80 and the TI-99/4A only")
 		}
 		b.mu.Lock()
 		slot := b.slotProg
+		if slot == nil {
+			slot = b.slotCart
+		}
 		b.mu.Unlock()
-		if slot != nil { // a .xex not started yet would boot without BASIC
+		if slot != nil { // a .xex not started yet would boot without BASIC, a cartridge instead of it
 			b.call("eject_media", map[string]any{"slot": *slot}, nil, 0)
 		}
 		if err := b.boot(); err != nil {
 			return err
 		}
-		return b.call("input", map[string]any{"events": atariKeyboard.typed("NEW\r" + strings.TrimRight(atasciiText(listing), "\r") + "\rRUN\r")}, nil, 0)
+		if machine == "ti99" { // from the title screen into TI BASIC
+			if err := b.tiMenu("1"); err != nil {
+				return err
+			}
+		}
+		text := atasciiText(listing)
+		if machine != "atari8" {
+			text = strings.ReplaceAll(strings.ReplaceAll(string(listing), "\r\n", "\r"), "\n", "\r")
+		}
+		return b.call("input", map[string]any{"events": keyboards[machine].typed("NEW\r" + strings.TrimRight(text, "\r") + "\rRUN\r")}, nil, 0)
 	})
 	return b.status(), err
 }
 
-// typeText: text typed on the keyboard (the CPC, the Atari, the ZX81)
+// typeText: text typed on the keyboard (the machines with a keyboard table)
 func (b *bridge) typeText(text string) error {
 	return b.exclusive(func() error {
 		kb := keyboards[b.machineIs()]
 		if kb == nil {
-			return mErr(501, "mimic types text on the CPC, the Atari and the ZX81 only")
+			return mErr(501, "mimic types text on the CPC, the Atari, the ZX81, the Apple II, the ZX Spectrum, the MSX, the BBC Micro, the TRS-80, the TI-99/4A and the MEGA65 only")
 		}
 		return b.call("input", map[string]any{"events": kb.typed(text)}, nil, 0)
 	})
@@ -1336,11 +1783,19 @@ func atasciiText(data []byte) string {
 // keyboard: how text is typed on a machine - its keys, SHIFT, and the timing in cycles: how long a key is
 // held, the gap to the next one, how long SHIFT goes down before the key, the pause after RETURN (BASIC
 // takes the line in)
+//
+// alt: the characters of a second shift key by their keys (altKey: SYMBOL SHIFT of the ZX Spectrum, FCTN of the
+// TI-99/4A); letters: how the case of a letter is typed - "" as it comes (the machine has capitals only, or
+// CAPS LOCK is on), "lower-shift": a small letter with SHIFT (the BBC Micro, CAPS LOCK on at power-up),
+// "upper-shift": a capital with SHIFT (the MSX)
 type keyboard struct {
 	keys                         map[rune]cpcKey
 	shift                        int
 	hold, gap, lead, afterReturn int
 	ret                          int
+	alt                          map[rune]int
+	altKey                       int
+	letters                      string
 }
 
 var (
@@ -1353,8 +1808,33 @@ var (
 	// the ZX81 (3.25 MHz): the ROM takes a key held for a few fields and waits for the keyboard to be idle
 	// (mimic's typed_events: five fields down, twelve up), SHIFT a field before
 	zx81Keyboard = &keyboard{keys: zx81Keys, shift: 0, ret: 30, hold: 325_000, gap: 780_000, lead: 65_000}
-	keyboards    = map[string]*keyboard{"cpc": cpcKeyboard, "atari8": atariKeyboard, "zx81": zx81Keyboard}
+	// the Apple II (1 MHz): the keys are ASCII codes (mimic: crates/machine-apple2/src/keyboard.rs - the
+	// letters by their lower case code, CAPS LOCK is down at power-up), SHIFT $100; the encoder latches a key
+	// as it goes down, the ROM polls the latch
+	appleKeyboard = &keyboard{keys: appleKeys(), shift: 0x100, ret: 0x0d, hold: 40_000, gap: 60_000, lead: 10_000, afterReturn: 100_000}
+	tiKeyboard    = tiKeyboardOf()
+	keyboards     = map[string]*keyboard{"cpc": cpcKeyboard, "atari8": atariKeyboard, "zx81": zx81Keyboard, "apple2": appleKeyboard,
+		"spectrum": spectrumKeyboard(), "msx": msxKeyboard(), "bbc": bbcKeyboard(), "trs80": trs80Keyboard(), "ti99": tiKeyboard, "mega65": mega65Keyboard()}
 )
+
+// appleKeys: the printable ASCII characters as keys of the Apple II - the shifted ones of the US layout with
+// SHIFT (typed() looks a character up as a capital: the letters are the unshifted keys, typed as capitals by
+// CAPS LOCK)
+func appleKeys() map[rune]cpcKey {
+	keys := map[rune]cpcKey{'\r': {0x0d, false}, '\n': {0x0d, false}, ' ': {0x20, false}}
+	for c := 'A'; c <= 'Z'; c++ {
+		keys[c] = cpcKey{int(c) + 0x20, false}
+	}
+	for _, c := range "0123456789-=[]\\;',./`" {
+		keys[c] = cpcKey{int(c), false}
+	}
+	shifted := map[rune]rune{'!': '1', '@': '2', '#': '3', '$': '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0',
+		'_': '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': '\'', '<': ',', '>': '.', '?': '/', '~': '`'}
+	for c, base := range shifted {
+		keys[c] = cpcKey{int(base), true}
+	}
+	return keys
+}
 
 // typed: the input events that type text (characters without a key are left out; CR LF is one RETURN)
 func (kb *keyboard) typed(text string) []any {
@@ -1364,19 +1844,29 @@ func (kb *keyboard) typed(text string) []any {
 	}
 	t := 0
 	for _, c := range strings.ReplaceAll(text, "\r\n", "\r") {
-		k, ok := kb.keys[unicode.ToUpper(c)]
-		if !ok || c >= 0x80 {
+		if c >= 0x80 {
 			continue
+		}
+		k, ok := kb.keys[unicode.ToUpper(c)]
+		mod := kb.shift
+		if a, has := kb.alt[c]; has { // a character of the second shift key
+			k, ok, mod = cpcKey{a, true}, true, kb.altKey
+		}
+		if !ok {
+			continue
+		}
+		if unicode.IsLetter(c) && (kb.letters == "lower-shift" && unicode.IsLower(c) || kb.letters == "upper-shift" && unicode.IsUpper(c)) {
+			k.shift = true
 		}
 		lead := 0
 		if k.shift {
 			lead = kb.lead
-			key(t, kb.shift, true)
+			key(t, mod, true)
 		}
 		key(t+lead, k.key, true)
 		key(t+lead+kb.hold, k.key, false)
 		if k.shift {
-			key(t+lead+kb.hold, kb.shift, false)
+			key(t+lead+kb.hold, mod, false)
 		}
 		t += lead + kb.hold + kb.gap
 		if k.key == kb.ret {
@@ -1437,6 +1927,30 @@ func (b *bridge) readMemory(start, end, space int) ([]byte, error) {
 		for i, v := range r.Bytes {
 			out[i] = byte(v)
 		}
+		return nil
+	})
+	return out, err
+}
+
+// disLine: a line of mimic's disassembly
+type disLine struct {
+	Addr  int    `json:"addr"`
+	Bytes []int  `json:"bytes"`
+	Text  string `json:"text"`
+}
+
+// disassemble: count instructions from addr, by mimic's disassembler of the machine's CPU (the IDE uses it
+// where it has none of its own: the 6809 of the Vectrex)
+func (b *bridge) disassemble(addr, count int) ([]disLine, error) {
+	out := []disLine{}
+	err := b.exclusive(func() error {
+		var r struct {
+			Lines []disLine `json:"lines"`
+		}
+		if err := b.call("disasm", map[string]any{"addr": addr, "count": count}, &r, 0); err != nil {
+			return err
+		}
+		out = append(out, r.Lines...)
 		return nil
 	})
 	return out, err

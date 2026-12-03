@@ -9,7 +9,10 @@
  */
 
 import { codeP } from '../zx81.js';
+import { codeTap } from '../spectrum.js';
+import { adfImage, macBootDisk, amsdosBinary } from '../outputs.js';
 import { M68K_TABLE, m68kInstruction, disassembleM68k } from './m68k.js';
+import { F8_TABLE, f8Instruction, disassembleF8 } from './f8.js';
 
 const MAX_PASSES = 24;
 const MAX_DEPTH = 64;
@@ -334,9 +337,10 @@ export const CPU_ALIASES = {
 };
 CPU_ALIASES.z80 = 'z80';
 CPU_ALIASES['68000'] = CPU_ALIASES.m68k = CPU_ALIASES.mc68000 = 'm68k';
+CPU_ALIASES.f8 = CPU_ALIASES['3850'] = CPU_ALIASES.f3850 = 'f8';
 const UNSUPPORTED_CPUS = new Set(['c64dtv2']);
-/** Output formats accepted by !to and opts.format (zx81: a .p file, trs80: a /CMD file, adf: an Amiga disk, the code in its boot block). */
-export const OUTPUT_FORMATS = ['cbm', 'plain', 'apple', 'xex', 'amsdos', 'zx81', 'trs80', 'adf'];
+/** Output formats accepted by !to and opts.format (zx81: a .p file, trs80: a /CMD file, adf: an Amiga disk, the code in its boot block, tap: a ZX Spectrum tape). */
+export const OUTPUT_FORMATS = ['cbm', 'plain', 'apple', 'xex', 'amsdos', 'zx81', 'trs80', 'adf', 'macdsk', 'tap'];
 const ALL_MNEMONICS = new Set();
 for (const t of Object.values(CPU_TABLES)) for (const m of Object.keys(t)) ALL_MNEMONICS.add(m);
 
@@ -811,7 +815,7 @@ class Asm {
       const lname = name.toLowerCase();
       const isMn = c !== '.' && c !== '@' && Object.prototype.hasOwnProperty.call(this.cpuTable, lname);
       let force = 0;
-      if (isMn && this.cpuKey !== 'z80' && this.cpuKey !== 'm68k' && r.peek() === '+' &&/[123]/.test(r.peek(1)) && !isIdChar(r.peek(2))) {
+      if (isMn && this.cpuKey !== 'z80' && this.cpuKey !== 'm68k' && this.cpuKey !== 'f8' && r.peek() === '+' &&/[123]/.test(r.peek(1)) && !isIdChar(r.peek(2))) {
         force = +r.peek(1);
         r.pos += 2;
       }
@@ -1293,12 +1297,12 @@ class Asm {
   setCpu(name) {
     const k = CPU_ALIASES[name];
     if (!k) {
-      if (UNSUPPORTED_CPUS.has(name)) this.err(`Unsupported CPU "${name}" (supported: 6502, nmos6502/6510, 65c02, r65c02, w65c02, 65816, 65ce02, 4502, m65, z80, 68000).`);
+      if (UNSUPPORTED_CPUS.has(name)) this.err(`Unsupported CPU "${name}" (supported: 6502, nmos6502/6510, 65c02, r65c02, w65c02, 65816, 65ce02, 4502, m65, z80, 68000, f8).`);
       this.err(`Unknown processor "${name}".`);
     }
     this.cpuName = name;
     this.cpuKey = k;
-    this.cpuTable = k === 'z80' ? Z80_TABLE : k === 'm68k' ? M68K_TABLE : CPU_TABLES[k];
+    this.cpuTable = k === 'z80' ? Z80_TABLE : k === 'm68k' ? M68K_TABLE : k === 'f8' ? F8_TABLE : CPU_TABLES[k];
     if (k === 'm68k' && this.top < 0xffffff) {
       // the 68000 addresses 16 MB: the memory of the pass grows (what is written stays)
       this.top = 0xffffff;
@@ -1343,6 +1347,7 @@ class Asm {
   instruction(mn, force, r) {
     if (this.cpuKey === 'z80') return this.z80Instruction(mn, r);
     if (this.cpuKey === 'm68k') return m68kInstruction(this, mn, r);
+    if (this.cpuKey === 'f8') return f8Instruction(this, mn, r);
     const tab = this.cpuTable[mn];
     let mode, v, v2;
     if (r.eos()) mode = 'imp';
@@ -1699,7 +1704,7 @@ class Asm {
     if (r.peek() !== ',') this.err('Missing comma.');
     r.pos++;
     const eq = this.toInt(this.expr(r));
-    let fill = this.cpuKey === 'z80' || this.cpuKey === 'm68k' ? 0x00 : 0xea;
+    let fill = this.cpuKey === 'z80' || this.cpuKey === 'm68k' ? 0x00 : this.cpuKey === 'f8' ? 0x2b : 0xea;   // the NOP of the CPU
     r.ws();
     if (r.peek() === ',') { r.pos++; fill = this.toInt(this.expr(r)); }
     if ((eq & ~and) !== 0) this.err('"!align" can never be satisfied (equal value has bits outside the AND value).');
@@ -2179,68 +2184,17 @@ class Asm {
   }
 
   /** Amstrad CPC AMSDOS binary file: 128-byte header + data. */
-  /**
-   * An Amiga disk (ADF, 880K): the code in the boot block from its byte 12 ("DOS ", the checksum and the
-   * root block before it) - Kickstart loads the boot block's 1024 bytes and calls the code with a6 = ExecBase.
-   * Code past them lies in the following sectors. The root and bitmap blocks of an empty OFS disk follow.
-   */
-  buildAdf(data) {
-    const BLOCK = 512, BLOCKS = 1760, ROOT = 880, img = new Uint8Array(BLOCKS * BLOCK), view = new DataView(img.buffer);
-    if (data.length > img.length - 12 - 2 * BLOCK) { this.errors.push({ file: this.main, line: null, msg: 'The code does not fit the disk.' }); return null; }
-    if (data.length > 1012) this.warnings.push({ file: this.main, line: null, msg: `Kickstart loads 1012 bytes of the boot block's code, the program has ${data.length}: it loads the rest itself.` });
-    img.set([0x44, 0x4f, 0x53, 0x00], 0);
-    view.setUint32(8, ROOT);
-    img.set(data, 12);
-    // the boot block's checksum: the sum of its longs with the carries added back in, inverted
-    let sum = 0;
-    for (let i = 0; i < 1024; i += 4) { sum += view.getUint32(i); if (sum > 0xffffffff) sum -= 0xffffffff; }
-    view.setUint32(4, ~sum >>> 0);
-    const blockSum = (at, field) => {
-      let s = 0;
-      for (let i = 0; i < BLOCK; i += 4) s = (s + view.getUint32(at + i)) >>> 0;
-      view.setUint32(at + field, (0x100000000 - s) >>> 0);
-    };
-    const root = ROOT * BLOCK;
-    view.setUint32(root, 2);                          // T_HEADER
-    view.setUint32(root + 12, 72);                    // the size of the hash table
-    view.setUint32(root + 312, 0xffffffff);           // the bitmap is valid
-    view.setUint32(root + 316, ROOT + 1);             // the bitmap block
-    const name = (this.outName ?? 'nerdsuite').replace(/^.*\//, '').replace(/\.adf$/i, '').slice(0, 30) || 'nerdsuite';
-    img[root + 432] = name.length;
-    for (let i = 0; i < name.length; i++) img[root + 433 + i] = name.charCodeAt(i) & 0xff;
-    view.setUint32(root + 508, 1);                    // ST_ROOT
-    blockSum(root, 20);
-    // the bitmap: a set bit is a free block (from block 2); the boot code, the root and the bitmap are used
-    const bm = (ROOT + 1) * BLOCK, used = new Set([ROOT, ROOT + 1]);
-    for (let b = 2; b * BLOCK < 12 + data.length; b++) used.add(b);
-    for (let b = 2; b < BLOCKS; b++) if (!used.has(b)) img[bm + 4 + ((b - 2) >> 5) * 4 + 3 - (((b - 2) & 31) >> 3)] |= 1 << ((b - 2) & 7);
-    blockSum(bm, 0);
-    return img;
+  /** An Amiga disk (adf) or a Macintosh disk (macdsk) with the code in its boot block (outputs.js). */
+  buildDisk(format, data) {
+    const r = format === 'adf' ? adfImage(data, this.outName ?? 'nerdsuite') : macBootDisk(data);
+    if (r.error) this.errors.push({ file: this.main, line: null, msg: r.error });
+    if (r.warning) this.warnings.push({ file: this.main, line: null, msg: r.warning });
+    return r.image;
   }
 
+  /** Amstrad CPC AMSDOS binary file: 128-byte header + data (outputs.js). */
   buildAmsdos(data, start) {
-    const h = new Uint8Array(128);
-    const base = (this.outName || this.main || 'NONAME').split('/').pop().toUpperCase();
-    const dot = base.lastIndexOf('.');
-    const name = (dot > 0 ? base.slice(0, dot) : base).slice(0, 8).padEnd(8, ' ');
-    const ext = (dot > 0 ? base.slice(dot + 1) : 'BIN').slice(0, 3).padEnd(3, ' ');
-    for (let i = 0; i < 8; i++) h[1 + i] = name.charCodeAt(i) & 0x7f;
-    for (let i = 0; i < 3; i++) h[9 + i] = ext.charCodeAt(i) & 0x7f;
-    const len = data.length;
-    const exec = this.runAddr ?? start;
-    h[0x12] = 2;
-    h[0x13] = len & 255; h[0x14] = (len >> 8) & 255;
-    h[0x15] = start & 255; h[0x16] = (start >> 8) & 255;
-    h[0x18] = len & 255; h[0x19] = (len >> 8) & 255;
-    h[0x1a] = exec & 255; h[0x1b] = (exec >> 8) & 255;
-    h[0x40] = len & 255; h[0x41] = (len >> 8) & 255; h[0x42] = (len >> 16) & 255;
-    let sum = 0;
-    for (let i = 0; i <= 66; i++) sum += h[i];
-    h[0x43] = sum & 255; h[0x44] = (sum >> 8) & 255;
-    const out = new Uint8Array(128 + len);
-    out.set(h, 0);
-    out.set(data, 128);
-    return out;
+    return amsdosBinary(data, start, this.runAddr ?? start, this.outName || this.main || 'NONAME');
   }
 
   result() {
@@ -2258,10 +2212,15 @@ class Asm {
         if (format === 'xex') output = this.buildXex();
         else if (format === 'amsdos') output = this.buildAmsdos(data, start);
         else if (format === 'trs80') output = this.buildTrs80();
-        else if (format === 'adf') output = this.buildAdf(data);
+        else if (format === 'adf' || format === 'macdsk') output = this.buildDisk(format, data);
         else if (format === 'zx81') {
           // the code in the REM line of a .p file: *= $4082 (zx81.js)
           try { output = codeP(data, start, this.runAddr ?? start); } catch (e) { errors.push({ file: this.main, line: null, msg: e.message }); }
+        }
+        else if (format === 'tap') {
+          // the code on a tape behind a BASIC loader (spectrum.js)
+          const tapName = String(this.outName || this.main || 'program').split('/').pop().replace(/\.[^.]*$/, '');
+          try { output = codeTap(data, start, this.runAddr ?? start, tapName); } catch (e) { errors.push({ file: this.main, line: null, msg: e.message }); }
         }
         else {
           const hdr = format === 'cbm' ? [start & 255, start >> 8] : format === 'apple' ? [start & 255, start >> 8, len & 255, len >> 8] : [];
@@ -2334,6 +2293,7 @@ export function disassemble(bytes, addr = 0, cpu = '6502', flags = { m8: true, x
   const key = CPU_ALIASES[String(cpu).toLowerCase()] || '6502';
   if (key === 'z80') return disassembleZ80(bytes, addr);
   if (key === 'm68k') return disassembleM68k(bytes, addr);
+  if (key === 'f8') return disassembleF8(bytes, addr);
   const rev = REVERSE[key], pre = PREFIXED[key];
   const out = [];
   const h2 = n => '$' + hex2(n);

@@ -55,3 +55,10 @@ test('ACME definitions: labels, locals, constants, macros, zones', () => {
   const d = scanDefinitions('start:\n.loop  inx\nSCREEN = $0400\n!macro wait .n {\n!zone main\n  lda #1');
   assert.deepEqual(d.map(x => `${x.kind}:${x.name}`), ['label:start', 'label:.loop', 'const:SCREEN', 'macro:wait', 'zone:main']);
 });
+
+test('a pasted BASIC program is put in capitals, its {codes} as the editor shows them', () => {
+  const lang = basicLanguage({ dialect: () => 'v2' });
+  assert.equal(lang.pasteText('', 0, '10 print "hello {clr}world":rem x'), '10 PRINT "HELLO WORLD":REM X');
+  // into a string: the {codes} are read, the letters are capitals as well
+  assert.equal(lang.pasteText('10 print "a', 10, 'b{wht}c'), 'BC');
+});

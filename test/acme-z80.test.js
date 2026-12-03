@@ -293,7 +293,7 @@ start   ld a,1
   });
 
   test('unknown format is an error; cbm exec = start', () => {
-    assert.match(asm('!to "x", tap\n').errors[0].msg, /Unknown output format/);
+    assert.match(asm('!to "x", d64\n').errors[0].msg, /Unknown output format/);
     assert.equal(asm('*= $c000\n rts\n').exec, 0xc000);
   });
 });

@@ -39,7 +39,8 @@ type fakeMimic struct {
 	bps         map[uint32]map[string]any
 	nextBP      uint32
 	inserted    string
-	typed       []any // the input events, in their order
+	typed       []any     // the input events, in their order
+	bas         fakeBasic // the BASIC debugger of the VIC-20 (mimic_basic_test.go)
 	conns       []net.Conn
 	writeMu     sync.Mutex
 	done        chan struct{}
@@ -271,6 +272,9 @@ func (f *fakeMimic) handle(req map[string]any) (any, []any, string) {
 		list, _ := req["events"].([]any)
 		f.typed = append(f.typed, list...)
 		return map[string]any{}, nil, ""
+	}
+	if r, ev, ok := f.basic(req); ok {
+		return r, ev, ""
 	}
 	return nil, nil, fmt.Sprintf("unknown command %v", req["cmd"])
 }

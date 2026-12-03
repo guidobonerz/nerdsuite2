@@ -5,9 +5,15 @@
 // projectWizard() -> Promise<{ name, platform, files: Map path -> bytes, main } | null>
 
 import { h, signal, dialog, field, select, checkbox, icon } from './pui.js';
-import { FAMILIES, PLATFORMS, platformOf, platformKin, canDebug, cpuName, starterAsm, starterBasic, starterKick } from './platforms.js';
+import { FAMILIES, PLATFORMS, platformOf, platformKin, canDebug, cpuName, starterAsm, starterBasic, starterKick, otherEmulators } from './platforms.js';
 import { includeSource, hasMemoryMap } from './memmap.js';
 import { DIALECTS } from './basic/dialects.js';
+
+// the machines the wizard offers: those mimic runs and debugs (platforms.js: mimic); the others (the MEGA65, the
+// TRS-80, the BBC Micro) stay platforms of the projects that have them
+const WIZARD_PLATFORMS = PLATFORMS.filter(p => p.mimic);
+const WIZARD_FAMILIES = FAMILIES.filter(f => WIZARD_PLATFORMS.some(p => p.family === f.id));
+import { defaultAssembler } from './nsbuild.js';
 import { CHARGEN } from './chargen.js';
 import { encodeScreen, costumeToFile, sprPath } from './gfxfile.js';
 import { assetsText } from './assets.js';
@@ -86,13 +92,15 @@ export function projectFiles(plan) {
   const asm = plan.asm ? `src/${plan.asmName}.asm` : null;
   const bas = plan.basic && dialect ? `src/${plan.basName}.bas` : null;
   const kick = plan.assembler === 'kickass' && p.family === 'commodore';
+  // the assembler: the one chosen; the Vectrex needs rat (its 6809), the MEGA65 ACME (its 45GS02)
+  const assembler = kick ? 'kickass' : p.assembler ?? (plan.assembler === 'acme' ? 'acme' : 'rat');
   if (asm) files.set(asm, enc(kick ? starterKick(p, plan.asmName) : starterAsm(p, plan.asmName)));
   if (bas) files.set(bas, enc(starterBasic(p, dialect)));
   // the addresses of the machine: chips, ROM routines, vectors, with the meanings of their bits
   if (asm && !kick && hasMemoryMap(p.id)) files.set('src/hardware.inc', enc(includeSource(p.id, p.name)));
   const main = plan.main === 'basic' ? bas ?? asm : asm ?? bas;
   assetFiles({ ...plan, assets: Object.fromEntries(Object.entries(plan.assets).filter(([k]) => assetMade(p, k))) }, files);
-  files.set('nerdsuite.json', enc(JSON.stringify({ machine: p.id, main, dialects: bas ? { [bas]: dialect } : {}, cpu: p.cpu, assembler: kick ? 'kickass' : 'acme', assemblers: {} }, null, 2) + '\n'));
+  files.set('nerdsuite.json', enc(JSON.stringify({ machine: p.id, main, dialects: bas ? { [bas]: dialect } : {}, cpu: p.cpu, assembler, assemblers: {} }, null, 2) + '\n'));
   return { files, main };
 }
 
@@ -101,7 +109,7 @@ export function projectWizard() {
   const errors = signal([]);
   const plan = signal({
     name: 'myproject', family: 'commodore', platform: 'c64',
-    asm: true, assembler: 'acme', asmName: 'main', basic: false, basName: 'hello', dialect: 'v2', main: 'asm',
+    asm: true, assembler: 'rat', asmName: 'main', basic: false, basName: 'hello', dialect: 'v2', main: 'asm',
     assets: { charset: false, screen: false, sprite: false, song: false, bitmap: false },   // none ticked: the editors make them when wanted
   });
   const set = change => { plan.value = { ...plan.value, ...change }; errors.value = []; };
@@ -125,18 +133,22 @@ export function projectWizard() {
 
   const views = {
     machine: () => {
-      const v = plan.value;
+      const v = plan.value, x = p(), fam = WIZARD_FAMILIES.find(f => f.id === v.family);
+      // a machine chosen: its maker, its first BASIC (none: no BASIC program) and its assembler
+      const pick = m => set({ family: m.family, platform: m.id, dialect: m.basic[0] ?? null, basic: v.basic && !!m.basic.length, assembler: defaultAssembler(m) });
       return [
         h('div', { class: 'md-label-large' }, 'Which machine is the program for?'),
-        h('div', { class: 'ns-wiz-families' }, FAMILIES.map(f => h('button', { type: 'button', class: `ns-wiz-family ${v.family === f.id ? 'ns-wiz-family--on' : ''}`,
-          onclick: () => { const first = PLATFORMS.find(x => x.family === f.id); set({ family: f.id, platform: first.id, dialect: first.basic[0] ?? null, basic: v.basic && !!first.basic.length }); } },
-        h('span', { class: 'ns-wiz-family__name' }, f.name), h('span', { class: 'ns-wiz-family__desc' }, f.desc)))),
-        h('div', { class: 'ns-wiz-platforms' }, PLATFORMS.filter(x => x.family === v.family).map(x => h('label', { class: `ns-wiz-platform ${v.platform === x.id ? 'ns-wiz-platform--on' : ''}` },
-          h('input', { type: 'radio', name: 'ns-platform', checked: v.platform === x.id, onchange: () => set({ platform: x.id, dialect: x.basic[0] ?? null, basic: v.basic && !!x.basic.length }) }),
-          h('span', { class: 'ns-wiz-platform__text' },
-            h('span', { class: 'ns-wiz-platform__name' }, x.name),
-            h('span', { class: 'ns-wiz-platform__desc', 'data-i18n': 'off' },
-              `${cpuName(x.cpu)} · ${x.basic.length ? x.basic.map(d => DIALECTS[d]?.name ?? d).join(', ') : 'no BASIC'} · .${x.ext} · ${x.emulator.kind === 'vice' ? 'run and debug in mimic or VICE' : canDebug(x) ? `run and debug in mimic, run in ${{ atari: 'Altirra', vcs: 'Stella', cpc: 'WinAPE', amiga: 'WinUAE or FS-UAE', zx81: 'EightyOne or ZEsarUX' }[x.emulator.platform]}` : `run in ${{ atari: 'Altirra', vcs: 'Stella', cpc: 'WinAPE', nes: 'Mesen or FCEUX', snes: 'Mesen, bsnes or Snes9x', zx81: 'EightyOne or ZEsarUX', trs80: 'trs80gp or MAME', bbc: 'BeebEm, b2 or MAME', mega65: 'Xemu' }[x.emulator.platform] ?? 'its emulator'}`}`))))),
+        // two selects, the second following the first: the maker, then the machines of that maker
+        h('div', { class: 'ns-wiz-machine' },
+          h('div', { class: 'ns-wiz-machine__pick' },
+            select({ label: 'Manufacturer', value: v.family, options: WIZARD_FAMILIES.map(f => ({ value: f.id, label: f.name })),
+              onchange: id => { if (id !== v.family) pick(WIZARD_PLATFORMS.find(m => m.family === id)); } }),
+            h('div', { class: 'section__hint' }, fam.desc)),
+          h('div', { class: 'ns-wiz-machine__pick' },
+            select({ label: 'Machine', value: x.id, options: WIZARD_PLATFORMS.filter(m => m.family === v.family).map(m => ({ value: m.id, label: m.name })),
+              onchange: id => pick(platformOf(id)) }),
+            h('div', { class: 'section__hint', 'data-i18n': 'off' },
+              `${cpuName(x.cpu)} · ${x.basic.length ? x.basic.map(d => DIALECTS[d]?.name ?? d).join(', ') : 'no BASIC'} · .${x.ext} · ${x.emulator.kind === 'vice' ? 'run and debug in mimic or VICE' : canDebug(x) ? `run and debug in mimic${otherEmulators(x) ? `, run in ${otherEmulators(x)}` : ''}` : `run in ${otherEmulators(x) ?? 'its emulator'}`}`))),
       ];
     },
     project: () => {
@@ -147,8 +159,10 @@ export function projectWizard() {
         h('div', { class: 'ns-wiz-prog' },
           checkbox(`Assembler (${cpuName(x.cpu)})`, v.asm, on => set({ asm: on, main: on ? v.main : 'basic' })),
           v.asm && field({ label: 'File name (.asm)', value: v.asmName, mono: true, dense: true, oninput: t => set({ asmName: t.trim() }) }),
-          v.asm && select({ label: 'Assembler', value: x.family === 'commodore' ? v.assembler : 'acme', dense: true,
-            options: x.family === 'commodore' ? [{ value: 'acme', label: 'ACME' }, { value: 'kickass', label: 'KickAssembler (Java, on the server)' }] : [{ value: 'acme', label: 'ACME' }],
+          v.asm && select({ label: 'Assembler', value: x.assembler ?? (v.assembler === 'kickass' && x.family !== 'commodore' ? 'rat' : v.assembler), dense: true,
+            options: x.assembler === 'rat' ? [{ value: 'rat', label: `rat (on the server: the ${cpuName(x.cpu)})` }]
+              : x.assembler === 'acme' ? [{ value: 'acme', label: 'ACME (the 45GS02)' }]
+                : [{ value: 'rat', label: 'rat (on the server, every CPU)' }, { value: 'acme', label: 'ACME (in the browser)' }, ...(x.family === 'commodore' ? [{ value: 'kickass', label: 'KickAssembler (Java, on the server)' }] : [])],
             onchange: a => set({ assembler: a }) })),
         x.basic.length ? h('div', { class: 'ns-wiz-prog' },
           checkbox('BASIC', v.basic, on => set({ basic: on, main: on && !v.asm ? 'basic' : v.main })),
