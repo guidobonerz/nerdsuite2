@@ -59,6 +59,9 @@ export class Player {
     this.sid = write;
     this.onrow = onrow;
     this.muted = [false, false, false];
+    this.bend = [1, 1, 1];                  // per music track: the pitch bend of a keyboard, a factor of the frequency
+    this.mod = [0, 0, 0];                   // per music track: the modulation of a keyboard, the depth of its vibrato in semitones
+    this.modFrame = 0;                      // the frames of the vibrato of the modulation
     this.music = newSeq();
     this.effects = Array.from({ length: SOUNDS }, newSeq);
     this.reset();
@@ -97,7 +100,9 @@ export class Player {
   setSong(song) {
     const m = this.music;
     m.song = song;
-    if (song) m.tempo = song.tempo;
+    // written while it plays, the song keeps the tempo a command of it set
+    if (song && (!m.playing || song.tempo !== m.songTempo)) m.tempo = song.tempo;
+    m.songTempo = song?.tempo;
     if (song && m.order >= song.orders.length) m.order = 0;
     if (song && m.row >= song.rows) m.row = 0;
   }
@@ -159,6 +164,17 @@ export class Player {
     this.write(track, 4, v.wave & 0xfe);                  // the gate goes, the next frame sets it
   }
 
+  // the pitch bend and the modulation of a keyboard on a music track: semitones up or down (0:
+  // none) and a vibrato of depth semitones at hz (0: none). The composer alone has them, the game
+  // does not: the frequency the SID gets, not the one the track counts with
+  setJoy(track, semitones, depth = 0, hz = 6) {
+    this.bend[track] = semitones ? 2 ** (semitones / 12) : 1;
+    this.mod[track] = depth;
+    this.modHz = hz;
+    const v = this.tracks[track];
+    if (v.ins && v.note >= 0 && !v.trigger) this.setFreq(track, v.freq + v.vibOffset);
+  }
+
   noteOff(track) {
     const v = this.tracks[track];
     this.write(track, 4, v.ins ? v.wave & 0xfe : 0);
@@ -191,6 +207,7 @@ export class Player {
   }
 
   tick() {
+    this.modFrame++;
     for (let k = SOUND + SOUNDS - 1; k >= 0; k--) this.trackFrame(k);
     for (const seq of [...[...this.effects].reverse(), this.music]) {
       if (!seq.playing || !seq.song) continue;
@@ -275,7 +292,7 @@ export class Player {
       v.vibOffset += v.vib < 16 || v.vib >= 48 ? v.vibStep : -v.vibStep;
       moved = true;
     }
-    if (moved) this.setFreq(k, v.freq + v.vibOffset);
+    if (moved || this.mod[k]) this.setFreq(k, v.freq + v.vibOffset);
     if (v.pptr || v.ptimer) {
       if (this.pulseStep(v)) this.setPulse(k, v.pulse);
     } else if (i.pwm && !i.pulseTab && (v.wave & 0x40)) {   // a pulse table ends: the width stays
@@ -371,6 +388,8 @@ export class Player {
 
   setFreq(k, f) {
     f &= 0xffff;
+    const depth = this.mod[k], bend = (this.bend[k] ?? 1) * (depth ? 2 ** (depth * Math.sin(this.modFrame * this.modHz * Math.PI / 25) / 12) : 1);
+    if (bend !== 1) f = Math.min(0xffff, Math.round(f * bend));
     this.write(k, 0, f & 255);
     this.write(k, 1, f >> 8);
   }
@@ -383,6 +402,8 @@ export class Player {
 
 // messages: {type: 'song', bytes, all} {type: 'play', order, row, loop} {type: 'stop'}
 // {type: 'mute', voice, on} {type: 'noteOn', voice, note, ins} {type: 'noteOff', voice}
+// {type: 'joy', voice, bend, mod, hz}: the pitch bend (semitones) and the modulation (a vibrato of mod
+// semitones at hz) of a keyboard on a voice
 // {type: 'sound', bytes}: a song as a sound over the music
 // A song plays as the game plays it: its game voices on one SID. all: every voice of the song,
 // a SID and a player for every three (the voice of a message is a voice of the song)
@@ -396,6 +417,7 @@ export class SidEngine {
     this.perTick = sampleRate / 50;
     this.left = 0;                          // samples until the next frame of the players
     this.onpos = null;
+    this.ticks = 0;                         // the frames played: the clock of the rows
     this.buffer = null;
     this.setChips(1);
   }
@@ -406,7 +428,7 @@ export class SidEngine {
     while (this.chips.length > n) this.chips.pop();
     while (this.chips.length < n) {
       const sid = new Sid(this.sampleRate), first = !this.chips.length;
-      this.chips.push({ sid, player: new Player((r, v) => sid.write(r, v), first ? (order, row) => this.onpos?.({ order, row }) : null) });
+      this.chips.push({ sid, player: new Player((r, v) => sid.write(r, v), first ? (order, row) => this.onpos?.({ order, row, ms: this.ticks * 20 }) : null) });
     }
   }
 
@@ -445,6 +467,7 @@ export class SidEngine {
       case 'sound': if (!(m.polite && this.player.effect.playing)) this.player.playSound(gameSong(decode(m.bytes))); break;   // polite: a step waits for another sound
       case 'noteOn': { const [c, k] = this.slot(m.voice); this.chips[c].player.noteOn(k, m.note, m.ins); break; }
       case 'noteOff': { const [c, k] = this.slot(m.voice); this.chips[c].player.noteOff(k); break; }
+      case 'joy': { const [c, k] = this.slot(m.voice); this.chips[c].player.setJoy(k, m.bend, m.mod, m.hz); break; }
     }
   }
 
@@ -454,7 +477,7 @@ export class SidEngine {
     if (n > 1 && this.buffer?.length !== out.length) this.buffer = new Float32Array(out.length);
     let i = 0;
     while (i < out.length) {
-      if (this.left < 1) { for (const c of this.chips) c.player.tick(); this.left += this.perTick; }
+      if (this.left < 1) { this.ticks++; for (const c of this.chips) c.player.tick(); this.left += this.perTick; }
       const len = Math.min(out.length - i, Math.ceil(this.left));
       this.chips[0].sid.render(out, i, i + len);
       for (let c = 1; c < n; c++) {

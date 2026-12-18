@@ -18,7 +18,6 @@ export default {
   '§0629': 'Ein Art-Studio-Bild (.art): Bitmap und Bildschirm.',
   '§0630': 'relativer Pfad mit der Endung .{0}',
   '§0631': '{0} gespeichert',
-  '§0632': 'Speichern fehlgeschlagen: {0}{1}',
   '§0633': 'Neues Bild',
   '§0634': 'Änderungen verwerfen',
   '§2119': 'Bereich {0} × {1} kopiert',

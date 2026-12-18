@@ -30,7 +30,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { basename, join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -83,13 +83,13 @@ async function stageWebui() {
   // app.js and everything it imports (the lazily loaded views too); '../vendor/*' stays an import of
   // the vendored files next to it, and './sidworklet.js' stays the sibling the AudioWorklet loads by
   // URL - it is its own bundle (the SID player and chip).
-  for (const [entry, external] of [['app.js', ['../vendor/*', './sidworklet.js']], ['sidworklet.js', []]]) {
+  for (const [entry, external] of [['app.js', ['../vendor/*', './sidworklet.js']], ['composer/sidworklet.js', []]]) {
     const r = await esbuild.build({
       entryPoints: [join(ROOT, 'public', 'js', entry)], bundle: true, format: 'esm', minify: true,
       target: 'es2022', legalComments: 'none', external, write: false,
     });
     const code = obfuscator.obfuscate(r.outputFiles[0].text, options).getObfuscatedCode();
-    writeFileSync(join(WEBUI, 'public', 'js', entry), code);
+    writeFileSync(join(WEBUI, 'public', 'js', basename(entry)), code);
   }
   if (readdirSync(join(WEBUI, 'public', 'js')).length !== 2) throw new Error('the front end must be two files');
 }

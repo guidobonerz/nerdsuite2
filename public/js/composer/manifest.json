@@ -1,0 +1,25 @@
+{
+  "name": "sidcomposer",
+  "version": "1.8.0",
+  "note": "a copy of the project sidcomposer: change it there, then node tools/embed.mjs",
+  "files": {
+    "css/composer.css": "38357b5dafcd4f6bbb83b7a8763aeeaabdbdaf25d3ca9c3d5d531e5c410138c8",
+    "js/composer/composer.js": "a3aab9d9be8b07a6d3ea056b8b15c837dd2b5c79e77876d99c564431767e6561",
+    "js/composer/cpu6502.js": "823c89926ef024e5ff2b141eb1720e3da4c978ba175f2a8b0e7577b0e2ed5561",
+    "js/composer/filetag.js": "3f6374c29b93aa529cbbd244c500092e0e27a73f0bb3bc0b90937c2121a96083",
+    "js/composer/host.js": "a1afa2f5e8da97855a2cf3a5fcf83dfcbcd92e8aa36a494f491ffbc7d8b060a7",
+    "js/composer/index.js": "7b47f43b833806b4deffbf5e1bb497c73f3afc0e0ad979fad55c4569515a1c6c",
+    "js/composer/lang/de.js": "0cfa8f280b54f30d28cef79e28d51e1db7dde7d13d746d853cb3ab82ef095e70",
+    "js/composer/lang/en.js": "4e8184212458592007f5e0032b0501065fe16a20dc9d1e8fc5eb84e824244b65",
+    "js/composer/lang/tlh.js": "9a5d12710de372a61023307807f2ff077d73ae470ce91ee6aab83b5a928f2961",
+    "js/composer/messages.js": "006cd96670f1da16e254818bc59ce1810b4818d50e97b33c8e32044be4d1d34b",
+    "js/composer/midiin.js": "7c0fc8addc8b5121cc4d62035566655195189abeace3e100d8a7d5cf6776c3d6",
+    "js/composer/sid.js": "e83cd93a696f90aa8caa2030b11f2146e9f6fc7ac2b2735ceb8d826bd3034699",
+    "js/composer/sidplayer.js": "55c6fe903a56bc7f1fdb7d4e8fba62337004d6cbff16cfe5a960d7b2e87675bc",
+    "js/composer/sidworklet.js": "100793b443e21d0b3aa474e8d7f9939d2a8498fcf7ad63728546cb6f5abeb51e",
+    "js/composer/song.js": "99d2dfdb9a2d47e5f9dc24583067ca4c81ddf1386715ffe24d1db6e25dbbc10b",
+    "js/composer/songimport.js": "cca7bf68bc61d98eeeddecd4eea00615376ffe39c7f897e4efd321f82f30752b",
+    "js/composer/songpreview.js": "c88cc192b056a55045bb2acbf04ce0aeb41873c630958f219a293cf110e11394",
+    "js/composer/take.js": "e4b4945b55a14a0d4829c24e7240fa10325e24868e85b367eb11d907fc5fd497"
+  }
+}

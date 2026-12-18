@@ -12,6 +12,9 @@
 // call of their own: a label in a text is replaced by its text in the language, in English too.
 // A label a language has no text for is English.
 //
+// The texts of a module built into the editor (js/composer/) are its own: it registers them under its
+// name (addTexts), its sources name them '§composer:0001' - numbers of another scope do not meet them.
+//
 // The older form is still read: a text of the sources that is English (the texts that are data
 // as well - messages of the compiler, texts compared or written into the game) is looked up by
 // that English text in the dictionary of de, with patterns of {} for its parts:
@@ -125,21 +128,32 @@ function lookup(d, text, depth) {
   return out ?? text;
 }
 
-// a label, and the labels in a text
-const LABEL = /^§\d{4}$/, LABELS = /§\d{4}/g;
+// a label, and the labels in a text: of the editor '§0123', of a module '§SCOPE:0123'
+const LABEL = /^§(?:[a-z]+:)?\d{4}$/, LABELS = /§(?:[a-z]+:)?\d{4}/g;
 export const isLabel = text => typeof text === 'string' && LABEL.test(text);
 
+// the texts of the modules: scope -> {en, de, ...}, each with its labels from §0001 on
+const scopes = new Map();
+export function addTexts(scope, dicts) {
+  if (!/^[a-z]+$/.test(scope) || !dicts?.en) throw new Error(`texts of a module: a scope (a-z) and its English texts, not '${scope}'`);
+  scopes.set(scope, dicts);
+}
+
 // the text of a label in a language: its own, else the English one (and the label noted as missing)
+function textIn(label, code) {
+  const at = label.indexOf(':');
+  return at < 0 ? (code === 'en' ? en : DICTS[code])?.[label] : scopes.get(label.slice(1, at))?.[code]?.[`§${label.slice(at + 1)}`];
+}
 function textOf(label, code) {
-  const own = code === 'en' ? null : DICTS[code]?.[label];
-  if (own == null && code !== 'en' && en[label] != null) missing.add(label);
-  return own ?? en[label] ?? label;
+  const own = textIn(label, code), english = textIn(label, 'en');
+  if (own == null && english != null) missing.add(label);
+  return own ?? english ?? label;
 }
 
 // a pattern with its values: {0} the value, {0?a:b} a when the value is empty, else b. Values that
 // are texts are translated, those the English pattern has in quotes (“{0}”) not
 function fill(label, code, values) {
-  const pattern = textOf(label, code), quoted = new Set([...(en[label] ?? '').matchAll(/“\{(\d)\}”/g)].map(m => +m[1]));
+  const pattern = textOf(label, code), quoted = new Set([...(textIn(label, 'en') ?? '').matchAll(/“\{(\d)\}”/g)].map(m => +m[1]));
   const parts = values.map((v, k) => (typeof v === 'string' && !quoted.has(k) ? t(v) : v));
   return pattern.replace(/\{(\d)\?([^:}]*):([^}]*)\}/g, (_, n, none, some) => (parts[n] != null && parts[n] !== '' ? some : none))
     .replace(/\{(\d)\}/g, (_, n) => (parts[n] == null ? '' : String(parts[n])));
@@ -150,7 +164,7 @@ function fill(label, code, values) {
 export function t(text, ...values) {
   if (typeof text !== 'string') return text;
   const code = lang.peek();
-  if (values.length && LABEL.test(text)) return madeBy(fill(text, code, values));
+  if (LABEL.test(text)) return madeBy(values.length ? fill(text, code, values) : textOf(text, code));
   let out = text;
   if (code !== 'en' && /[A-Za-z]{2}/.test(text)) {
     const d = dict(code);

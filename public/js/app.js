@@ -21,17 +21,18 @@ import { createSpriteEditor } from './sprites.js';
 import { createCharEditor } from './chars.js';
 import { createTileEditor } from './tiles.js';
 import { createBitmapEditor } from './bitmap.js';
-import { createSoundEditor } from './sound.js';
+import { createComposer } from './composer/composer.js';
 import { createCodeView } from './codeview.js';
 import { createDebugView } from './debugview.js';
 import { createHexView } from './hexview.js';
 import { createDisasmView } from './disasmview.js';
 import { createExplorer } from './explorer.js';
 import { projectWizard } from './nswizard.js';
-import { stopPreview } from './songpreview.js';
+import { stopPreview } from './composer/songpreview.js';
 import { openSettings } from './settings.js';
-import { t, tr, lang, setLang, translateDom, LANGUAGES } from './i18n.js';
+import { t, tr, addTexts, lang, setLang, translateDom, LANGUAGES } from './i18n.js';
 import { h, mount, icon, button, openMenu, promptDialog, dialog, snackbar, initTooltips, select, signal } from './pui.js';
+import * as ui from './pui.js';
 import { createRouter } from './router.js';
 import {
   isOpen, projectName, isProjectDirty, onProjectChange, setProject, closeProject, openZip, zipBytes, zipName, markZipSaved,
@@ -41,6 +42,7 @@ import {
   projectFolder, openFolder, saveToFolder, flushFolder, folderProblem, listDirs, makeDir,
 } from './project.js';
 import { chooseFolder, forgetFolder } from './folderchooser.js';
+import * as project from './project.js';
 import { setWriterTag } from './filetag.js';
 import { keepUi, loadUi, watchUi } from './uistate.js';
 import { readSettings, writeSettings, machineOf, MACHINES, SETTINGS } from './nsbuild.js';
@@ -138,7 +140,11 @@ const spriteEditor = createSpriteEditor($('#view-sprites'), store, actions, tool
 const charEditor = createCharEditor($('#view-chars'), store, actions, toolbarFor('chars'));
 const tileEditor = createTileEditor($('#view-tiles'), store, actions, toolbarFor('tiles'));
 const bitmapEditor = createBitmapEditor($('#view-bitmap'), store, actions, toolbarFor('bitmap'));
-const soundEditor = createSoundEditor($('#view-sound'), toolbarFor('sound'), { onRoute: () => syncRoute(), onDirty: () => updateDots() });
+// the composer is a module of its own (the project sidcomposer), js/composer/ a copy of it
+const soundEditor = createComposer($('#view-sound'), toolbarFor('sound'), {
+  ui, files: project, tr, addTexts, keepUi,
+  onRoute: () => syncRoute(), onDirty: () => updateDots(),
+});
 const hexView = createHexView($('#view-hex'), toolbarFor('hex'), { onRoute: () => syncRoute(), onDirty: () => updateDots(),
   disassemble: file => { setView('disasm'); disasmView.open(file); } });
 const disasmView = createDisasmView($('#view-disasm'), toolbarFor('disasm'), {

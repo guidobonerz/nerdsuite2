@@ -21,7 +21,7 @@ import { videoOf, startColors, ATARI_REGS } from './video.js';
 import { atariFont } from './atarifont.js';
 import { encodeAtariPicture } from './ataribitmap.js';
 import { encodeTbm } from './tedbitmap.js';
-import { newSong, encode as encodeSong } from './song.js';
+import { newSong, encode as encodeSong } from './composer/song.js';
 import { KOALA_SIZE } from './picture.js';
 
 const enc = s => new TextEncoder().encode(s);

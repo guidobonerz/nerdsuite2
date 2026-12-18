@@ -53,7 +53,7 @@ export const ICONS = {
   brush: 'paint-brush', format_paint: 'paint-roller', format_color_fill: 'fill-drip', colorize: 'eye-dropper',
   colors: 'palette', style: 'palette', invert_colors: 'tint', auto_fix_high: 'magic',
   flip: 'exchange-alt', blur_on: 'spray-can', grain: 'braille', crop_square: 'stop', check_box: 'check-square', check_box_outline_blank: 'stop', radio_button_unchecked: 'circle', circle: 'circle', brush_square: 'shape-box-full', brush_circle: 'shape-dot',
-  looks: 'shape-arc', pentagon: 'draw-polygon', grid_on: 'th', table: 'table', pattern: 'th', grid_view: 'th-large',
+  looks: 'shape-arc', pentagon: 'draw-polygon', grid_on: 'th', table: 'table', pattern: 'th', grid_view: 'th-large', apps: 'th-large', fiber_manual_record: 'circle',
   view_agenda: 'stream', wallpaper: 'image', animation: 'film', stack: 'layer-group', my_location: 'crosshairs', target: 'bullseye',
 
   // the story

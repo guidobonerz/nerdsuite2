@@ -23,6 +23,7 @@
 
 import { Cpu } from './cpu6502.js';
 import { CLOCK } from './sid.js';
+import { message, failure } from './messages.js';
 import {
   VOICES, MAX_VOICES, NOTE_OFF, NOTES, MAX_INSTRUMENTS, MAX_PATTERNS, MAX_ORDERS, MAX_TABLE_ROWS, PRESETS, newInstrument, newPattern, newTables, cellOffset,
   CMD_UP_T, CMD_DOWN_T, CMD_GLIDE_T, CMD_VIB_T, CMD_CUTOFF, CMD_VOLUME, CMD_TEMPO,
@@ -56,7 +57,7 @@ function reduceInstruments(instruments, used, notes) {
     if (at >= 0) return at + 1;
     return 1 + kept.reduce((best, c, n) => (distance(ins, instruments[c]) < distance(ins, instruments[kept[best]]) ? n : best), 0);
   });
-  if (order.length > kept.length) notes.push(`${order.length} instruments: the ${MAX_INSTRUMENTS} most played stay, the others play the most similar one`);
+  if (order.length > kept.length) notes.push(message('§composer:0280', order.length, MAX_INSTRUMENTS));
   return { kept: kept.map(k => instruments[k]), map };
 }
 
@@ -80,11 +81,11 @@ function buildSong({ tempo, rows, voices, instruments, loopRow = 0, game = [0, 1
     }
     const key = p.join(',');
     if (!known.has(key)) {
-      if (song.patterns.length >= MAX_PATTERNS) { notes.push(`more than ${MAX_PATTERNS} different patterns: the song ends after ${song.orders.length} positions`); break; }
+      if (song.patterns.length >= MAX_PATTERNS) { notes.push(message('§composer:0281', MAX_PATTERNS, song.orders.length)); break; }
       known.set(key, song.patterns.length);
       song.patterns.push(p);
     }
-    if (song.orders.length >= MAX_ORDERS) { notes.push(`more than ${MAX_ORDERS} positions: the end of the song is cut`); break; }
+    if (song.orders.length >= MAX_ORDERS) { notes.push(message('§composer:0282', MAX_ORDERS)); break; }
     song.orders.push(known.get(key));
   }
   if (!song.orders.length) { song.orders = [0]; song.patterns = [newPattern(rows, nv)]; }
@@ -97,14 +98,14 @@ function buildSong({ tempo, rows, voices, instruments, loopRow = 0, game = [0, 1
 const GT_FIRST_NOTE = 0x60, GT_LAST_NOTE = 0xbc, GT_KEYOFF = 0xbe, GT_END = 0xff, MAX_ROWS = 8192;
 
 export function importGoat(bytes) {
-  if (magic(bytes) !== 'GTS5') throw new Error(`a GoatTracker song of the old format ${magic(bytes)}: load and save it with GoatTracker 2 first`);
+  if (magic(bytes) !== 'GTS5') throw failure('§composer:0283', magic(bytes));
   const notes = [];
   let o = 4 + 32 * 3;
   const title = text(bytes, 4, 32);
   const subtunes = bytes[o++];
   const orderlists = [];
   for (let k = 0; k < subtunes * VOICES; k++) { const n = bytes[o++]; orderlists.push(bytes.subarray(o, o + n + 1)); o += n + 1; }
-  if (subtunes > 1) notes.push(`${subtunes} subtunes: the first one is imported`);
+  if (subtunes > 1) notes.push(message('§composer:0284', subtunes));
 
   const gt = [];
   for (let n = bytes[o++]; n > 0; n--, o += 25) {
@@ -115,7 +116,7 @@ export function importGoat(bytes) {
   for (let t = 0; t < 4; t++) { const n = bytes[o++]; tables.push({ left: bytes.subarray(o, o + n), right: bytes.subarray(o + n, o + 2 * n) }); o += 2 * n; }
   const patterns = [];
   for (let n = bytes[o++]; n > 0; n--) { const rows = bytes[o++]; patterns.push(bytes.subarray(o, o + rows * 4)); o += rows * 4; }
-  if (o > bytes.length) throw new Error('the GoatTracker song is cut short');
+  if (o > bytes.length) throw failure('§composer:0285');
 
   const [waveTable, pulseTable, , speedTable] = tables;
   // the tables as they are: rows [left, right]; the instruments point at their rows
@@ -199,14 +200,14 @@ export function importGoat(bytes) {
   const first = orderlists.slice(0, VOICES).map(l => channel(l, 0));
   const length = Math.max(...first.map(c => c.rows.length));
   const voices = orderlists.slice(0, VOICES).map((l, k) => (first[k].rows.length < length ? channel(l, length).rows : first[k].rows));
-  if (length >= MAX_ROWS) notes.push(`the song is cut after ${MAX_ROWS} rows`);
+  if (length >= MAX_ROWS) notes.push(message('§composer:0286', MAX_ROWS));
   // the rows of a pattern: what most patterns of the song have
   const common = [...lengths].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 32;
   const rows = common >= 8 && common <= 64 ? common : 32;
   const song = buildSong({ tempo: tempo ?? 6, rows, voices, instruments, loopRow: first[0].restartRow, tables: songTables }, notes);
-  notes.unshift(`GoatTracker song${title ? ` "${title}"` : ''}: the instruments and their tables as they are`);
-  if (dropped.size) notes.push(`commands not imported: ${[...dropped].join(', ')}`);
-  if (relative) notes.push('a vibrato with a depth relative to its note plays its depth as it is');
+  notes.unshift(message('§composer:0287', title ? ` "${title}"` : ''));
+  if (dropped.size) notes.push(message('§composer:0288', [...dropped].join(', ')));
+  if (relative) notes.push(message('§composer:0289'));
   return { song, notes };
 }
 
@@ -215,7 +216,7 @@ export function importGoat(bytes) {
 const word = (bytes, o) => (bytes[o] << 8) | bytes[o + 1];
 
 export function sidInfo(bytes) {
-  if (songKind(bytes) !== 'sid') throw new Error('not a SID tune');
+  if (songKind(bytes) !== 'sid') throw failure('§composer:0279');
   return { title: text(bytes, 0x16, 32), author: text(bytes, 0x36, 32), songs: Math.max(1, word(bytes, 0x0e)), start: Math.max(1, word(bytes, 0x10)) };
 }
 
@@ -224,7 +225,7 @@ function runTune(bytes, subtune, frames, notes) {
   let data = bytes.subarray(word(bytes, 6)), load = word(bytes, 8);
   const init = word(bytes, 0x0a), play = word(bytes, 0x0c);
   if (!load) { load = data[0] | (data[1] << 8); data = data.subarray(2); }
-  if (load + data.length > 0x10000) throw new Error('the tune does not fit the memory');
+  if (load + data.length > 0x10000) throw failure('§composer:0290');
   const mem = new Uint8Array(0x10000);
   // the end of the Kernal's interrupt, for tunes that leave through it
   mem.set([0x4c, 0x81, 0xea], 0xea31);
@@ -261,9 +262,9 @@ function runTune(bytes, subtune, frames, notes) {
     asIrq = true;
     const soft = mem[0x314] | (mem[0x315] << 8), hard = mem[0xfffe] | (mem[0xffff] << 8);
     if (soft >= load && soft < load + data.length) { routine = soft; kernal = true; } else routine = hard;
-    if (!routine) throw new Error('the tune has no play routine and sets no interrupt');
+    if (!routine) throw failure('§composer:0291');
   }
-  if (!returned && play) notes.push('the init routine of the tune did not end');
+  if (!returned && play) notes.push(message('§composer:0292'));
   const out = [];
   let failed = 0;
   for (let f = 0; f < frames; f++) {
@@ -276,8 +277,8 @@ function runTune(bytes, subtune, frames, notes) {
     voices.filter = { cut: regs[22], res: regs[23] >> 4, route: regs[23] & 7, mode: (regs[24] >> 4) & 7 };
     out.push(voices);
   }
-  if (failed > frames / 2) throw new Error('the play routine of the tune does not run here');
-  if (cpu.unknown) notes.push('the tune uses opcodes this 6502 does not know: notes may be wrong');
+  if (failed > frames / 2) throw failure('§composer:0293');
+  if (cpu.unknown) notes.push(message('§composer:0294'));
   return out;
 }
 
@@ -507,7 +508,7 @@ export function transcribeSid(frames, { tempo: givenTempo = null } = {}) {
     const like = kept.reduce((best, k) => (distance(g.notes[0], k.notes[0]) < distance(g.notes[0], best.notes[0]) ? k : best), kept[0]);
     like.guests.push(...g.notes);         // they play it, they do not make it: its tables are its own notes'
   }
-  if (list.length > MAX_INSTRUMENTS) notes.push(`${list.length} sounds: the ${list.length - MAX_INSTRUMENTS} heard least play the most similar of ${MAX_INSTRUMENTS}`);
+  if (list.length > MAX_INSTRUMENTS) notes.push(message('§composer:0295', list.length, list.length - MAX_INSTRUMENTS, MAX_INSTRUMENTS));
 
   const tables = newTables();
   let full = false;
@@ -576,7 +577,7 @@ export function transcribeSid(frames, { tempo: givenTempo = null } = {}) {
     }
     return ins;
   });
-  if (full) notes.push('the tables are full: some sounds play without theirs');
+  if (full) notes.push(message('§composer:0296'));
   const instrumentOf = new Map();
   kept.forEach((g, k) => { for (const n of [...g.notes, ...g.guests]) instrumentOf.set(n, k + 1); });
   const groupOf = new Map();
@@ -613,7 +614,7 @@ export function transcribeSid(frames, { tempo: givenTempo = null } = {}) {
     while (rows.length && !rows[rows.length - 1][0]) rows.pop();
     voices.push(rows);
   }
-  if (!voices.some(v => v.length)) throw new Error('the tune plays no note in this time');
+  if (!voices.some(v => v.length)) throw failure('§composer:0297');
   const length = Math.max(...voices.map(v => v.length));
   const song = buildSong({ tempo, rows: length > 32 * MAX_ORDERS ? 64 : 32, voices, instruments, tables }, notes);
   const made = TABLE_NAMES.filter(t => tables[t].length).join(', ');
@@ -631,8 +632,8 @@ export function importSid(bytes, { subtune = null, seconds = 120 } = {}) {
   const info = sidInfo(bytes), runNotes = [];
   const frames = runTune(bytes, Math.max(1, Math.min(info.songs, subtune ?? info.start)), Math.round(seconds * 50), runNotes);
   const { song, notes, tempo, made } = transcribeSid(frames);
-  notes.unshift(`SID tune${info.title ? ` "${info.title}"` : ''}${info.author ? ` by ${info.author}` : ''}: ${seconds} s heard as notes, a row is ${tempo} frame${tempo > 1 ? 's' : ''}; `
-    + `its sounds as instruments with tables${made ? ` (${made})` : ''} - slides between notes are not kept`, ...runNotes);
+  notes.unshift(message('§composer:0306', `${info.title ? ` "${info.title}"` : ''}${info.author ? ` (${info.author})` : ''}`, seconds, tempo, tempo > 1 ? 's' : '',
+    made ? ` (${made})` : ''), ...runNotes);
   return { song, notes };
 }
 
@@ -660,11 +661,11 @@ const be32 = (bytes, o) => bytes[o] * 0x1000000 + (bytes[o + 1] << 16) + (bytes[
 function readMidi(bytes) {
   let o = 0;
   while (o + 4 <= bytes.length && text(bytes, o, 4) !== 'MThd') o++;       // a RIFF (.rmi) holds the file
-  if (o + 14 > bytes.length) throw new Error('not a MIDI file');
+  if (o + 14 > bytes.length) throw failure('§composer:0310');
   const division = word(bytes, o + 12), count = word(bytes, o + 10);
   // SMPTE time: ticks of a second, as if a quarter note were half a second (120 bpm)
   const tpq = division & 0x8000 ? (256 - (division >> 8)) * (division & 255) / 2 : division;
-  if (!tpq) throw new Error('the MIDI file has no time division');
+  if (!tpq) throw failure('§composer:0298');
   o += 8 + be32(bytes, o + 4);
   const tempos = [], signatures = [], parts = new Map();
   let title = '';
@@ -732,7 +733,7 @@ function readMidi(bytes) {
 
 export function midiInfo(bytes) {
   const m = readMidi(bytes);
-  if (!m.parts.length) throw new Error('the MIDI file plays no note');
+  if (!m.parts.length) throw failure('§composer:0299');
   return {
     title: m.title, bpm: Math.round(60e6 / (m.tempos[0]?.[1] ?? 500000)),
     parts: m.parts.map(p => ({ name: p.name, drums: p.drums, notes: p.notes.length })),
@@ -743,10 +744,10 @@ export function midiInfo(bytes) {
 // all: a voice for every note at once (up to MAX_VOICES), else the notes shared out to three
 export function importMidi(bytes, { rowsPerQuarter = 4, drums = true, all = true } = {}) {
   const m = readMidi(bytes), notes = [];
-  if (!m.parts.length) throw new Error('the MIDI file plays no note');
+  if (!m.parts.length) throw failure('§composer:0299');
   const usq = m.tempos[0]?.[1] ?? 500000;
   const tempo = Math.max(1, Math.min(255, Math.round(usq / 1e6 * 50 / rowsPerQuarter)));
-  if (new Set(m.tempos.map(t => t[1])).size > 1) notes.push(`the tempo changes: it stays ${Math.round(60e6 / usq)} bpm`);
+  if (new Set(m.tempos.map(t => t[1])).size > 1) notes.push(message('§composer:0300', Math.round(60e6 / usq)));
   const rowOf = tick => Math.round(tick * rowsPerQuarter / m.tpq);
 
   // the instruments: one of a part, one of each drum - without the filter: the SID has one for all
@@ -759,7 +760,7 @@ export function importMidi(bytes, { rowsPerQuarter = 4, drums = true, all = true
 
   // the parts, the most played first, the drums last: they fill what the others leave free
   const parts = m.parts.filter(p => drums || !p.drums).sort((a, b) => a.drums - b.drums || b.notes.length - a.notes.length);
-  if (!parts.length) throw new Error('the MIDI file plays only drums');
+  if (!parts.length) throw failure('§composer:0301');
   let length = 0;
   const wanted = parts.map((p, k) => {
     let list = p.notes.map(n => {
@@ -777,7 +778,7 @@ export function importMidi(bytes, { rowsPerQuarter = 4, drums = true, all = true
     for (const n of list) length = Math.max(length, Math.min(MAX_ROWS, n.end));
     return list;
   });
-  if (m.parts.some(p => rowOf(p.notes[p.notes.length - 1].start) >= MAX_ROWS)) notes.push(`the song is cut after ${MAX_ROWS} rows`);
+  if (m.parts.some(p => rowOf(p.notes[p.notes.length - 1].start) >= MAX_ROWS)) notes.push(message('§composer:0286', MAX_ROWS));
 
   // the voices: a row holds the note that sounds there. A note goes to a voice that is free while it
   // sounds - the voice its part played last first. A note of the same part that started before is
@@ -811,7 +812,7 @@ export function importMidi(bytes, { rowsPerQuarter = 4, drums = true, all = true
       placed.push(n);
     }
   }
-  if (dropped) notes.push(`${dropped} of ${dropped + placed.length} notes did not fit the ${all ? MAX_VOICES : 'three'} voices`);
+  if (dropped) notes.push(message('§composer:0302', dropped, dropped + placed.length, all ? MAX_VOICES : message('§composer:0309')));
   while (owner.length < VOICES) open();
   // the game plays the first voice of the three most played parts
   const game = [];
@@ -829,7 +830,7 @@ export function importMidi(bytes, { rowsPerQuarter = 4, drums = true, all = true
   const fits = [32, 64, 48, 16].filter(r => Number.isInteger(bar) && bar > 0 && r % bar === 0);
   const rows = length > (fits[0] ?? 32) * MAX_ORDERS && fits.includes(64) ? 64 : fits[0] ?? 32;
   const song = buildSong({ tempo, rows, voices, instruments, game }, notes);
-  const on = all ? `${song.voices} voices, the game plays ${game.map(v => v + 1).join(', ')}` : 'three voices';
-  notes.unshift(`MIDI file${m.title ? ` "${m.title}"` : ''}: ${parts.length} part${parts.length > 1 ? 's' : ''} on ${on}, a row is ${tempo} frame${tempo > 1 ? 's' : ''} - without velocity, pitch bends and controllers`);
+  const on = all ? message('§composer:0303', song.voices, game.map(v => v + 1).join(', ')) : message('§composer:0304');
+  notes.unshift(message('§composer:0305', m.title ? ` "${m.title}"` : '', parts.length, parts.length > 1 ? 's' : '', on, tempo, tempo > 1 ? 's' : ''));
   return { song, notes };
 }
