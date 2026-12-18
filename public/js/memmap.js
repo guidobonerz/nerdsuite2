@@ -456,8 +456,208 @@ const AMIGA = [
   ...Array.from({ length: 32 }, (_, k) => CUSTOM(0x180 + k * 2, `COLOR${String(k).padStart(2, '0')}`, `color ${k} ($0RGB)${k === 0 ? ' - the background' : ''}`)),
 ];
 
-const MAPS = { c64: C64, c128: C128, vic20: VIC20, plus4: PLUS4, c16: PLUS4, pet: PET, atari8: ATARI8, vcs: VCS, nes: NES, snes: SNES, cpc464: CPC, cpc6128: CPC,
-  zx81: ZX81, trs80: TRS80, trs80m3: TRS80, bbcb: BBC, mega65: MEGA65, amiga500: AMIGA };
+// the Apple II: the soft switches, the monitor and Applesoft entries, the text and hi-res pages
+const APPLE2 = [
+  [0xc000, 'KBD', 'the keyboard: the key in bits 0-6, bit 7 while one waits'], [0xc010, 'KBDSTRB', 'read: clear the keyboard strobe'],
+  [0xc030, 'SPKR', 'read: click the speaker'], [0xc050, 'TXTCLR', 'graphics mode'], [0xc051, 'TXTSET', 'text mode'],
+  [0xc052, 'MIXCLR', 'full screen graphics'], [0xc053, 'MIXSET', 'four lines of text below the graphics'], [0xc054, 'TXTPAGE1', 'page 1'], [0xc055, 'TXTPAGE2', 'page 2'],
+  [0xc056, 'LORES', 'low resolution graphics'], [0xc057, 'HIRES', 'high resolution graphics'],
+  [0xc058, 'SETAN0', 'annunciator 0 off'], [0xc059, 'CLRAN0', 'annunciator 0 on'], [0xc061, 'BUTN0', 'push button 0 (the open apple) in bit 7'], [0xc062, 'BUTN1', 'push button 1 (the solid apple) in bit 7'],
+  [0xc064, 'PADDL0', 'paddle 0: bit 7 while its timer runs'], [0xc070, 'PTRIG', 'start the paddle timers'],
+  [0xc080, 'LCBANK', 'the language card: $C080-$C08F select its banks (read $C08B twice: RAM at $D000, write on)', 16],
+  [0xfb2f, 'INIT', 'the monitor: text mode, page 1, the window'], [0xfc58, 'HOME', 'the monitor: clear the screen, the cursor at the top'],
+  [0xfca8, 'WAIT', 'the monitor: wait a while (A)'], [0xfd0c, 'RDKEY', 'the monitor: wait for a key (A)'], [0xfd6a, 'GETLN', 'the monitor: input a line to $0200'],
+  [0xfdda, 'PRBYTE', 'the monitor: print A as two hex digits'], [0xfde3, 'PRHEX', 'the monitor: print the low nibble of A as a hex digit'],
+  [0xfded, 'COUT', 'the monitor: print the character in A (its high bit set)'], [0xfe89, 'SETKBD', 'the monitor: the keyboard as input'], [0xfe93, 'SETVID', 'the monitor: the screen as output'],
+  [0xf800, 'PLOT', 'the monitor: a low resolution point (A line, Y column)'], [0xf819, 'HLINE', 'the monitor: a horizontal low resolution line'], [0xf828, 'VLINE', 'the monitor: a vertical low resolution line'],
+  [0xf832, 'CLRSCR', 'the monitor: clear the low resolution screen'], [0xf864, 'SETCOL', 'the monitor: the low resolution colour (A)'],
+  [0x0024, 'CH', 'the cursor column'], [0x0025, 'CV', 'the cursor line'], [0x0028, 'BASL', 'the address of the cursor line', 2], [0x0032, 'INVFLG', 'normal ($FF), inverse ($3F) or flashing ($7F) text'],
+  [0x0036, 'CSWL', 'the output vector (COUT)', 2], [0x0038, 'KSWL', 'the input vector', 2], [0x0067, 'TXTTAB', 'Applesoft: the start of the program', 2], [0x0069, 'VARTAB', 'Applesoft: the variables', 2],
+  [0x0073, 'HIMEM', 'Applesoft: the top of its memory', 2],
+  [0x03f0, 'BRKV', 'the BRK vector', 2], [0x03f2, 'SOFTEV', 'the reset vector (with $03F4 = $A5 XOR its high byte)', 2], [0x03fe, 'IRQV', 'the IRQ vector', 2],
+  [0x0200, 'INBUF', 'the input buffer of GETLN', 0x100], [0x0400, 'TEXT1', 'text / low resolution page 1 (interleaved lines)', 0x400], [0x0800, 'TEXT2', 'text / low resolution page 2', 0x400],
+  [0x2000, 'HIRES1', 'high resolution page 1 (280 x 192, interleaved lines)', 0x2000], [0x4000, 'HIRES2', 'high resolution page 2', 0x2000],
+  [0xd000, 'BASIC_ROM', 'Applesoft BASIC (or the language card)', 0x2800], [0xf800, 'MONITOR', 'the monitor ROM', 0x800],
+];
+
+// the ColecoVision: its ports, the BIOS entries, the RAM and the cartridge
+const COLECO = [
+  ['port', 0xbe, 'VDP_DATA', 'port: the data of the TMS9918A (the VRAM at its address)'], ['port', 0xbf, 'VDP_CTRL', 'port: the control of the TMS9918A - the address (low byte, then high | $40 to write), a register (value, then $80 | n); read: the status'],
+  ['port', 0x80, 'KEYPAD_SEL', 'port: write: the controllers show their keypads'], ['port', 0xc0, 'JOY_SEL', 'port: write: the controllers show their joysticks'],
+  ['port', 0xfc, 'JOY1', 'port: read: controller 1 (active low)'], ['port', 0xff, 'JOY2', 'port: read: controller 2 (active low); write: the SN76489 sound chip'],
+  [0x1f7f, 'LOAD_ASCII', 'BIOS: the ASCII patterns into the pattern table'], [0x1f82, 'FILL_VRAM', 'BIOS: fill VRAM (HL address, DE count, A value)'], [0x1f85, 'MODE_1', 'BIOS: the VDP in Graphics I with the standard tables'],
+  [0x1fd2, 'WRITE_REGISTER', 'BIOS: a VDP register (B register, C value)'], [0x1fdf, 'WRITE_VRAM', 'BIOS: bytes into the VRAM (HL from, DE to, BC count)'], [0x1fe2, 'READ_VRAM', 'BIOS: bytes out of the VRAM'],
+  [0x1feb, 'PLAY_SONGS', 'BIOS: play the sound queue'], [0x1fee, 'INIT_TABLE', 'BIOS: the sound tables'], [0x1ff4, 'POLLER', 'BIOS: read the controllers'],
+  [0x1fb8, 'DELAYER', 'BIOS: wait'], [0x1fc8, 'RAND_GEN', 'BIOS: a random number'],
+  [0x0000, 'BIOS', 'the BIOS ROM', 0x2000], [0x7000, 'RAM', 'the 1K of RAM (repeated to $7FFF)', 0x400], [0x73b9, 'STACK', 'the stack of the BIOS'],
+  [0x8000, 'CART', 'the cartridge: $55 $AA (no title screen) or $AA $55, the pointers, the start at $800A, the RST entries from $800C, the NMI entry at $8021, the title', 0x8000],
+];
+
+// the Vectrex: the VIA, the executive's routines (its direct page is $D0) and its variables
+const VECTREX = [
+  ...[[0xd000, 'VIA_ORB', 'port B: the multiplexer (bit 0 enable, 1-2 select), the sound chip (3 BC1, 4 BDIR), the comparator (5), /RAMP (7)'], [0xd001, 'VIA_ORA', 'port A: the DAC and the sound chip bus'],
+    [0xd002, 'VIA_DDRB', 'the direction of port B'], [0xd003, 'VIA_DDRA', 'the direction of port A'], [0xd004, 'VIA_T1CL', 'timer 1 low: the length of a line'], [0xd005, 'VIA_T1CH', 'timer 1 high: starts the line'],
+    [0xd008, 'VIA_T2CL', 'timer 2 low: the frame'], [0xd009, 'VIA_T2CH', 'timer 2 high'], [0xd00a, 'VIA_SR', 'the shift register: the pattern of a line (/BLANK)'], [0xd00b, 'VIA_ACR', 'the auxiliary control'],
+    [0xd00c, 'VIA_PCR', 'the peripheral control: /ZERO (CA2), /BLANK (CB2)'], [0xd00d, 'VIA_IFR', 'the interrupt flags'], [0xd00e, 'VIA_IER', 'the interrupt enables']],
+  [0xf000, 'Cold_Start', 'the executive: the power-up entry'], [0xf06c, 'Warm_Start', 'the executive: back to the title'], [0xf14c, 'Init_VIA', 'the executive: the VIA set up'],
+  [0xf164, 'Init_OS_RAM', 'the executive: its variables'], [0xf192, 'Wait_Recal', 'the executive: wait for the frame (50 Hz), the beam to the centre, DP = $D0'],
+  [0xf1aa, 'Set_Refresh', 'the executive: the frame time (timer 2)'], [0xf1af, 'DP_to_D0', 'the executive: DP = $D0 (the VIA)'], [0xf1b4, 'DP_to_C8', 'the executive: DP = $C8 (the RAM)'],
+  [0xf1ba, 'Read_Btns_Mask', 'the executive: the buttons (A mask)'], [0xf1b5, 'Read_Btns', 'the executive: the buttons, to Vec_Buttons'], [0xf1f8, 'Joy_Analog', 'the executive: the joysticks, analog'],
+  [0xf1f5, 'Joy_Digital', 'the executive: the joysticks, -1, 0, 1'], [0xf25b, 'Sound_Byte', 'the executive: a byte to the sound chip (A register, B value)'], [0xf289, 'Sound_Bytes', 'the executive: bytes from (U) to the sound chip'],
+  [0xf29d, 'Clear_Sound', 'the executive: the sound off'], [0xf2a5, 'Intensity_5F', 'the executive: the brightness $5F'], [0xf2ab, 'Intensity_a', 'the executive: the brightness A'],
+  [0xf2e6, 'Dot_ix_b', 'the executive: a dot at (X), B bright'], [0xf2f2, 'Dot_ix', 'the executive: a dot at (X)'], [0xf2fc, 'Dot_d', 'the executive: a dot at y = A, x = B'],
+  [0xf312, 'Moveto_d', 'the executive: the beam to y = A, x = B (relative)'], [0xf34a, 'Moveto_ix', 'the executive: the beam to (X)'], [0xf354, 'Reset0Ref', 'the executive: the beam to the centre'],
+  [0xf35b, 'Reset0Ref_D0', 'the executive: the beam to the centre, DP = $D0'], [0xf373, 'Print_Str_hwyx', 'the executive: a string, with its height, width and position'], [0xf37a, 'Print_Str_d', 'the executive: the string at (U) (ended by $80) at y = A, x = B'],
+  [0xf385, 'Print_List_hw', 'the executive: strings'], [0xf38c, 'Print_List', 'the executive: strings'], [0xf3ad, 'Print_Ships_x', 'the executive: the lives'],
+  [0xf3b7, 'Print_Ships', 'the executive: the lives (B ship, A count)'], [0xf3df, 'Draw_Line_d', 'the executive: a line to y = A, x = B (relative)'], [0xf3dd, 'Draw_Line_d_x', 'the executive: a line (X)'],
+  [0xf404, 'Draw_VLc', 'the executive: a list of lines at (X), the count first'], [0xf40e, 'Draw_VLcs', 'the executive: lines with a scale'], [0xf408, 'Draw_VL_b', 'the executive: a list of lines, count in B'],
+  [0xf46e, 'Draw_Pat_VL_a', 'the executive: patterned lines'], [0xf4a5, 'Draw_VL_mode', 'the executive: lines with modes'], [0xf511, 'Random', 'the executive: a random number (A)'],
+  [0xf533, 'Init_Music_Buf', 'the executive: the music buffer'], [0xf687, 'Init_Music_chk', 'the executive: start the music at (U) once the old one ended'], [0xf533, 'Init_Music', 'the executive: the music at (U)'],
+  [0xf5ef, 'Do_Sound', 'the executive: the sound every frame'], [0xf593, 'Delay_3', 'the executive: a short wait'], [0xf57d, 'Delay_b', 'the executive: wait B times'],
+  [0xc800, 'RAM', 'the 1K of RAM (repeated at $CC00)', 0x400], [0xc880, 'Vec_Snd_Shadow', 'the executive: the sound registers', 14], [0xc8f0, 'Vec_Loop_Count', 'the executive: the frame counter', 2],
+  [0xc8fe, 'Vec_Joy_Mux', 'the executive: which joystick axes to read'], [0xc80f, 'Vec_Buttons', 'the executive: the buttons'], [0xc81b, 'Vec_Joy_1_X', 'the executive: joystick 1 x'], [0xc81c, 'Vec_Joy_1_Y', 'the executive: joystick 1 y'],
+  [0xc823, 'Vec_Misc_Count', 'the executive: a counter'], [0xc82e, 'Vec_Text_Height', 'the executive: the height of the text (negative)'], [0xc82f, 'Vec_Text_Width', 'the executive: the width of the text'],
+  [0xcbea, 'Vec_Default_Stk', 'the executive: the top of the stack'], [0xe000, 'MINESTORM', 'the ROM: Mine Storm', 0x1000], [0xf000, 'EXECUTIVE', 'the ROM: the executive (the BIOS)', 0x1000],
+  [0x0000, 'CART', 'the cartridge: the header "g GCE 1982" $80, the music, the title, then the code', 0x8000],
+];
+
+// the Macintosh Plus: the chips and the low memory globals of the ROM
+const MAC = [
+  [0x0824, 'ScrnBase', 'the screen: 512 x 342 pixels, 64 bytes a line, a set bit black', 4], [0x016a, 'Ticks', 'the ticks since the start (60 a second)', 4],
+  [0x0108, 'MemTop', 'the top of the RAM', 4], [0x010c, 'BufPtr', 'the top of the memory the system uses', 4], [0x02a6, 'SysZone', 'the system heap', 4], [0x02aa, 'ApplZone', 'the application heap', 4],
+  [0x0260, 'SoundBase', 'the sound buffer: a word a line, the high byte played', 4], [0x0828, 'MTemp', 'the mouse (temporary)', 4], [0x082c, 'RawMouse', 'the mouse, as read', 4],
+  [0x0830, 'Mouse', 'the mouse', 4], [0x0144, 'MBState', 'the mouse button (bit 7 clear: down)'], [0x0174, 'KeyMap', 'the keys held', 16], [0x0a02, 'OneOne', '$00010001'],
+  [0x01d4, 'VIA', 'the address of the VIA', 4], [0x01d8, 'SCCRd', 'the SCC for reading', 4], [0x01dc, 'SCCWr', 'the SCC for writing', 4], [0x01e0, 'IWM', 'the address of the IWM', 4],
+  [0x0028, 'TrapVectors', 'the A-line trap (the Toolbox) and the other vectors', 0x100],
+  [0xefe1fe, 'VIA_BASE', 'the 6522 VIA: a register every $200 ($EFE1FE + n * $200): B, A, DDRB, DDRA, T1C, T1L, T2C, SR, ACR, PCR, IFR, IER, A without handshake'],
+  [0xeffffe, 'VIA_ORA', 'VIA A: the sound volume (0-2), the sound buffer (3), the overlay (4), the floppy head (5), the screen buffer (6), the SCC (7)'],
+  [0xefe1fe, 'VIA_ORB', 'VIA B: the clock (0-2), the mouse button (3), the mouse (4-5), horizontal blanking (6), the sound off (7)'],
+  [0x9ffff8, 'SCC_RD', 'the Z8530 SCC read: the serial ports and the mouse', 8], [0xbffff9, 'SCC_WR', 'the Z8530 SCC write', 8], [0xdfe1ff, 'IWM', 'the IWM floppy controller: a register every $200', 1],
+  [0x580000, 'SCSI', 'the NCR 5380 SCSI controller', 0x80000], [0x400000, 'ROM', 'the ROM: the Toolbox and the operating system', 0x20000],
+  [0x000000, 'RAM', 'the RAM (1 MB on the Plus)', 0x100000],
+];
+
+// the ZX Spectrum: the screen, the system variables, the ROM's routines and the ports of the ULA (and of the 128K)
+const SPECTRUM = [
+  ['port', 0xfe, 'ULA', 'port: write - the border (bits 0-2), MIC (3), the speaker (4); read - a half row of the keyboard (the high byte of the address selects it), EAR (bit 6)'],
+  ['port', 0x1f, 'KEMPSTON', 'port: read - the Kempston joystick: right, left, down, up, fire (bits 0-4)'],
+  ['port', 0xfd, 'PAGING', 'port $7FFD of the 128K: the RAM bank at $C000 (bits 0-2), the screen (3), the ROM (4), the lock (5); $FFFD and $BFFD: the register and the data of the AY-3-8912'],
+  [0x0000, 'ROM', 'the ROM: BASIC and the routines of the screen, the keyboard and the tape', 0x4000],
+  [0x0010, 'PRINT_A', 'ROM (RST $10): print the character in A on the current channel'], [0x0028, 'FP_CALC', 'ROM (RST $28): the floating point calculator, its codes follow'],
+  [0x0038, 'MASK_INT', 'ROM (RST $38): the interrupt of every frame - the keyboard, FRAMES'], [0x028e, 'KEY_SCAN', 'ROM: scan the keyboard (the key in E, the shift in D; zero flag when valid)'],
+  [0x03b5, 'BEEPER', 'ROM: a tone (HL the pitch, DE the length)'], [0x04c2, 'SA_BYTES', 'ROM: save bytes to tape (IX the start, DE the length, A the flag)'],
+  [0x0556, 'LD_BYTES', 'ROM: load bytes from tape (IX the start, DE the length, A the flag, carry set: load)'], [0x0d6b, 'CLS', 'ROM: clear the screen'],
+  [0x0daf, 'CL_ALL', 'ROM: clear the whole screen and home the cursor'], [0x1601, 'CHAN_OPEN', 'ROM: open the channel in A (2: the upper screen, 1: the lower, 3: the printer)'],
+  [0x203c, 'PR_STRING', 'ROM: print BC characters from DE'], [0x22aa, 'PIXEL_ADD', 'ROM: the address of the pixel B (y), C (x) in HL, its bit in A'],
+  [0x22e5, 'PLOT_SUB', 'ROM: plot the pixel B (y), C (x)'], [0x229b, 'BORDER', 'ROM: the border in the colour A'], [0x1a1b, 'OUT_NUM_1', 'ROM: print the number in BC'],
+  [0x4000, 'SCREEN', 'the pixels of the screen: 256 x 192, a third of the screen every $800 bytes', 0x1800],
+  [0x5800, 'ATTRS', 'the attributes: 32 x 24 cells - ink (bits 0-2), paper (3-5), bright (6), flash (7)', 0x300],
+  [0x5b00, 'PRINTER_BUF', 'the buffer of the ZX printer', 0x100],
+  [0x5c00, 'KSTATE', 'system variable: the state of the keyboard', 8], [0x5c08, 'LAST_K', 'system variable: the last key pressed'],
+  [0x5c09, 'REPDEL', 'system variable: the delay before a key repeats'], [0x5c0a, 'REPPER', 'system variable: the delay between repeats'],
+  [0x5c36, 'CHARS', 'system variable: the address of the font minus 256', 2], [0x5c38, 'RASP', 'system variable: the length of the warning buzz'],
+  [0x5c3b, 'FLAGS', 'system variable: flags of BASIC (bit 5: a new key)'], [0x5c3d, 'ERR_SP', 'system variable: the stack pointer for errors', 2],
+  [0x5c48, 'BORDCR', 'system variable: the border colour * 8 and the attributes of the lower screen'], [0x5c4b, 'VARS', 'system variable: the address of the variables', 2],
+  [0x5c53, 'PROG', 'system variable: the address of the BASIC program', 2], [0x5c5d, 'CH_ADD', 'system variable: the address of the next character BASIC reads', 2],
+  [0x5c65, 'STKEND', 'system variable: the end of the calculator stack - the start of the free memory', 2], [0x5c78, 'FRAMES', 'system variable: the frame counter (3 bytes, 50 a second)', 3],
+  [0x5c7b, 'UDG', 'system variable: the address of the user defined graphics', 2], [0x5c7d, 'COORDS', 'system variable: the last point plotted (x, y)', 2],
+  [0x5c84, 'DF_CC', 'system variable: the address of the print position in the screen', 2], [0x5c88, 'S_POSN', 'system variable: the print position (33 - column, 24 - line)', 2],
+  [0x5c8d, 'ATTR_P', 'system variable: the permanent colours'], [0x5c8f, 'ATTR_T', 'system variable: the temporary colours'],
+  [0x5cb2, 'RAMTOP', 'system variable: the last byte of the memory of BASIC (CLEAR sets it)', 2], [0x5cb4, 'P_RAMT', 'system variable: the last byte of the RAM', 2],
+  [0x5ccb, 'BASIC', 'where the BASIC program starts on a 48K machine without Interface 1'],
+  [0xff58, 'UDG_AREA', 'the user defined graphics A to U: 8 bytes each', 0xa8],
+];
+
+// the MSX: the BIOS entries, its work area, the ports of the VDP, the PSG and the PPI
+const MSX = [
+  ['port', 0x98, 'VDP_DATA', 'port: the data of the VDP (the VRAM at its address)'], ['port', 0x99, 'VDP_CTRL', 'port: the control of the VDP - the address (low byte, then high | $40 to write), a register (value, then $80 | n); read: the status'],
+  ['port', 0x9a, 'VDP_PALETTE', 'port: the palette of the V9938 (the MSX2)'], ['port', 0x9b, 'VDP_INDIRECT', 'port: the indirect register access of the V9938 (the MSX2)'],
+  ['port', 0xa0, 'PSG_REG', 'port: the register of the AY-3-8910'], ['port', 0xa1, 'PSG_WRITE', 'port: write the register of the PSG'], ['port', 0xa2, 'PSG_READ', 'port: read the register of the PSG (14: joystick, 15: the port select)'],
+  ['port', 0xa8, 'PPI_SLOTS', 'port: the primary slots of the four pages (two bits each)'], ['port', 0xa9, 'PPI_KEYS', 'port: read - the row of the keyboard port C selects (a held key 0)'],
+  ['port', 0xaa, 'PPI_C', 'port: the keyboard row (bits 0-3), the cassette motor (4) and output (5), the CAPS lamp (6), the key click (7)'],
+  [0x0000, 'CHKRAM', 'BIOS: the reset'], [0x000c, 'RDSLT', 'BIOS: read the byte at HL of the slot A'], [0x0014, 'WRSLT', 'BIOS: write E to HL of the slot A'],
+  [0x001c, 'CALSLT', 'BIOS: call the address IX of the slot in IY'], [0x0024, 'ENASLT', 'BIOS: the slot A into the page of HL'], [0x0038, 'KEYINT', 'BIOS: the interrupt of every frame'],
+  [0x0041, 'DISSCR', 'BIOS: the screen off'], [0x0044, 'ENASCR', 'BIOS: the screen on'], [0x0047, 'WRTVDP', 'BIOS: the VDP register C = B'], [0x004a, 'RDVRM', 'BIOS: read the VRAM at HL'],
+  [0x004d, 'WRTVRM', 'BIOS: write A to the VRAM at HL'], [0x0056, 'FILVRM', 'BIOS: fill the VRAM (HL from, BC count, A value)'], [0x0059, 'LDIRMV', 'BIOS: the VRAM to the memory (HL VRAM, DE memory, BC count)'],
+  [0x005c, 'LDIRVM', 'BIOS: the memory to the VRAM (HL memory, DE VRAM, BC count)'], [0x005f, 'CHGMOD', 'BIOS: the screen mode in A'], [0x0062, 'CHGCLR', 'BIOS: the colours of FORCLR, BAKCLR, BDRCLR'],
+  [0x006c, 'INITXT', 'BIOS: SCREEN 0 - text of 40 columns'], [0x006f, 'INIT32', 'BIOS: SCREEN 1 - text of 32 columns'], [0x0072, 'INIGRP', 'BIOS: SCREEN 2 - graphics'],
+  [0x0090, 'GICINI', 'BIOS: the PSG silent'], [0x0093, 'WRTPSG', 'BIOS: the PSG register A = E'], [0x0096, 'RDPSG', 'BIOS: read the PSG register A'],
+  [0x009c, 'CHSNS', 'BIOS: whether a key waits (zero flag: none)'], [0x009f, 'CHGET', 'BIOS: wait for a key, its character in A'], [0x00a2, 'CHPUT', 'BIOS: print the character in A'],
+  [0x00c3, 'CLS', 'BIOS: clear the screen (with the zero flag set)'], [0x00c6, 'POSIT', 'BIOS: the cursor to the column H, the line L'], [0x00d5, 'GTSTCK', 'BIOS: the joystick A (0: the cursor keys) - its direction 0-8'],
+  [0x00d8, 'GTTRIG', 'BIOS: the trigger A (0: the space bar) - $FF when pressed'], [0x0141, 'SNSMAT', 'BIOS: the row A of the keyboard matrix'], [0x0156, 'KILBUF', 'BIOS: empty the keyboard buffer'],
+  [0x4000, 'CART', 'a cartridge: "AB", INIT, STATEMENT, DEVICE, TEXT, then its code (16K at $4000 or $8000)', 0x4000],
+  [0xf3b0, 'LINLEN', 'work area: the width of the text screen'], [0xf3db, 'CLIKSW', 'work area: the key click (0 off)'], [0xf3dc, 'CSRY', 'work area: the line of the cursor'], [0xf3dd, 'CSRX', 'work area: the column of the cursor'],
+  [0xf3df, 'RG0SAV', 'work area: the VDP registers 0-7 as last written', 8], [0xf3e9, 'FORCLR', 'work area: the foreground colour'], [0xf3ea, 'BAKCLR', 'work area: the background colour'], [0xf3eb, 'BDRCLR', 'work area: the border colour'],
+  [0xf7f8, 'USR', 'work area: the value of USR(x) (2 bytes for an integer)', 2], [0xfc4a, 'HIMEM', 'work area: the top of the memory of BASIC', 2], [0xfc9e, 'JIFFY', 'work area: the frame counter (TIME)', 2],
+  [0xfcaf, 'SCRMOD', 'work area: the screen mode'], [0xfd9a, 'H_KEYI', 'hook: the interrupt, before the BIOS looks at it', 5], [0xfd9f, 'H_TIMI', 'hook: the interrupt of every frame', 5],
+];
+
+// the TI-99/4A: the console's scratchpad RAM, the memory mapped chips, the cartridge and the expansion RAM
+const TI99 = [
+  [0x0000, 'ROM', 'the console ROM: the interrupt and XOP vectors, the GPL interpreter, the floating point routines', 0x2000],
+  [0x000e, 'KSCAN', 'ROM: scan the keyboard (BLWP @KSCAN with the utility vectors; the mode at >8374, the key at >8375)'],
+  [0x2000, 'LOW_RAM', 'the low 8K of the 32K memory expansion', 0x2000], [0x4000, 'DSR', 'the ROM of the peripheral card that is switched on (the disk controller)', 0x2000],
+  [0x6000, 'CART', 'the cartridge ROM: >AA, the version, the program list at >6006, then its code', 0x2000],
+  [0x8300, 'WS', 'the scratchpad RAM: 256 bytes - a program\'s workspace is commonly here', 0x100], [0x834a, 'FAC', 'scratchpad: the floating point accumulator', 8],
+  [0x835c, 'ARG', 'scratchpad: the floating point argument', 8], [0x8370, 'VDP_TOP', 'scratchpad: the highest free address of the VRAM', 2], [0x8372, 'DATA_STACK', 'scratchpad: the GPL data stack pointer'],
+  [0x8373, 'SUB_STACK', 'scratchpad: the GPL subroutine stack pointer'], [0x8374, 'KEY_MODE', 'scratchpad: the keyboard to scan (0: all, 1 and 2: the joystick sides)'],
+  [0x8375, 'KEY_CODE', 'scratchpad: the key KSCAN found (>FF: none)'], [0x8376, 'JOY_Y', 'scratchpad: the joystick up/down (4, 0, >FC)'], [0x8377, 'JOY_X', 'scratchpad: the joystick left/right'],
+  [0x8378, 'RANDOM', 'scratchpad: the random number of GPL'], [0x8379, 'VDP_TIMER', 'scratchpad: counts the interrupts of the VDP'], [0x837a, 'SPRITES_MOVE', 'scratchpad: the number of sprites in automatic motion'],
+  [0x837b, 'VDP_STATUS', 'scratchpad: the VDP status as the interrupt read it'], [0x837c, 'GPL_STATUS', 'scratchpad: the GPL status byte (bit 2: a new key)'],
+  [0x83c0, 'INT_WS', 'scratchpad: the workspace of the interrupt routine', 0x20], [0x83c4, 'USER_INT', 'scratchpad: the address of a routine called at every VDP interrupt', 2],
+  [0x83d4, 'VDP_R1', 'scratchpad: the copy of VDP register 1'], [0x83e0, 'GPL_WS', 'scratchpad: the workspace of the GPL interpreter', 0x20],
+  [0x8400, 'SOUND', 'the SN76489 sound chip: a write is a command (the tone, the volume)'], [0x8800, 'VDPRD', 'the VDP: read data'], [0x8802, 'VDPSTA', 'the VDP: read the status'],
+  [0x8c00, 'VDPWD', 'the VDP: write data'], [0x8c02, 'VDPWA', 'the VDP: the address (low byte, then high byte | >40 to write), a register (value, then >80 | n)'],
+  [0x9000, 'SPCHRD', 'the speech synthesizer: read'], [0x9400, 'SPCHWT', 'the speech synthesizer: write'], [0x9800, 'GRMRD', 'the GROMs: read data'], [0x9802, 'GRMRA', 'the GROMs: read the address'],
+  [0x9c00, 'GRMWD', 'the GROMs: write data'], [0x9c02, 'GRMWA', 'the GROMs: write the address'], [0xa000, 'HIGH_RAM', 'the high 24K of the 32K memory expansion', 0x6000],
+];
+
+// the IMSAI 8080: the serial cards, the front panel and the 8080's restart addresses
+const IMSAI = [
+  ['port', 0x00, 'SIO_STATUS', 'port: the MITS 88-SIO status - bit 0 low: a byte waits, bit 7 low: ready to send (the terminal)'], ['port', 0x01, 'SIO_DATA', 'port: the 88-SIO data (the terminal)'],
+  ['port', 0x02, 'SIO2A_DATA', 'port: the IMSAI SIO-2 channel A data (the terminal)'], ['port', 0x03, 'SIO2A_STATUS', 'port: the SIO-2 channel A, an 8251 - status: bit 0 TxRDY, 1 RxRDY, 2 TxE; write: its mode and command words'],
+  ['port', 0x04, 'SIO2B_DATA', 'port: the SIO-2 channel B data (the tape reader, the punch)'], ['port', 0x05, 'SIO2B_STATUS', 'port: the SIO-2 channel B status'],
+  ['port', 0x06, 'ACR_STATUS', 'port: the MITS 88-ACR status (the tape reader)'], ['port', 0x07, 'ACR_DATA', 'port: the 88-ACR data'],
+  ['port', 0x10, 'ACIA_STATUS', 'port: the MITS 88-2SIO port A, a 6850 - status: bit 0 a byte waits, bit 1 ready to send; write: its control'], ['port', 0x11, 'ACIA_DATA', 'port: the 88-2SIO port A data (the terminal)'],
+  ['port', 0x12, 'ACIA_B_STATUS', 'port: the 88-2SIO port B status (the tape reader and the punch)'], ['port', 0x13, 'ACIA_B_DATA', 'port: the 88-2SIO port B data'],
+  ['port', 0x20, 'CARDS_STATUS', 'port: the card reader (cardreader=raw): its status'], ['port', 0x21, 'CARDS_LOW', 'port: the card reader: the rows 0-7 of a column'], ['port', 0x22, 'CARDS_HIGH', 'port: the card reader: the rows 8-11 of a column'],
+  ['port', 0xf3, 'MPU_CTRL', 'port: the MPU-A / MPU-B ROM - bit 6 takes its copy at 0 away, bit 7 the one at $D800'], ['port', 0xfd, 'FIF', 'port: the FIF floppy disk interface (the drives A: to D:)'],
+  ['port', 0xff, 'PANEL', 'port: IN - the sense switches (the left eight address switches); OUT - the PROGRAMMED OUTPUT lamps (they show the inverse)'],
+  [0x0000, 'RST0', 'RST 0 and the reset: the CPU starts here'], [0x0008, 'RST1', 'RST 1'], [0x0010, 'RST2', 'RST 2'], [0x0018, 'RST3', 'RST 3'], [0x0020, 'RST4', 'RST 4'], [0x0028, 'RST5', 'RST 5'],
+  [0x0030, 'RST6', 'RST 6'], [0x0038, 'RST7', 'RST 7: the interrupt of the 6850 (the CPU fetches RST 7 from the idle bus)'],
+  [0x0000, 'RAM', 'the RAM: 64K (option ram)', 0x10000], [0xd100, 'PIT', 'the 8253 timer of the MPU-B (with its ROM)', 4], [0xd800, 'MPU_ROM', 'the monitor ROM of the MPU-A / MPU-B (option mpu)', 0x800],
+];
+
+// the Saba Videoplay / the Fairchild Channel F: the ports of the F8 (the video RAM is behind them), the BIOS and its
+// routines (called with pi; the same in the SL31253 and the SL90025), the Videocart
+const VIDEOPLAY = [
+  ['port', 0x00, 'PORT_CTRL', 'port: write - bit 5 the write strobe of the video RAM, bit 6 takes the hand controllers off the ports; read - bits 0-3 the console buttons 1 (TIME), 2 (MODE), 3 (HOLD), 4 (START), 0 when pressed'],
+  ['port', 0x01, 'PORT_COLOUR', 'port: write - bits 7-6 the colour of the cell to write ($C0 background, $80 blue, $40 red, $00 green); read - the right hand controller'],
+  ['port', 0x04, 'PORT_COLUMN', 'port: write - bits 6-0 the column of the cell, inverted (0-127, a television shows 4-105); read - the left hand controller'],
+  ['port', 0x05, 'PORT_ROW', 'port: write - bits 5-0 the row of the cell, inverted (0-63, 4-61 are seen), bits 7-6 the tone ($40 1 kHz, $80 500 Hz, $C0 120 Hz)'],
+  [0x0000, 'BIOS', 'the BIOS: two ROMs of 1K (the reset starts at 0)', 0x800],
+  [0x008f, 'BIOS_DELAY', 'the BIOS: wait - the time in A'], [0x00d0, 'BIOS_CLEAR', 'the BIOS: clear the screen - r3 the palette and the colour ($D6 light grey, $C6 light green, $93 light blue, $21 black and white)'],
+  [0x0107, 'BIOS_PUSH_K', 'the BIOS: push K (a return address) on its stack in the scratchpad - for a subroutine that calls another'],
+  [0x011e, 'BIOS_POP_K', 'the BIOS: pop K from its stack in the scratchpad'],
+  [0x0679, 'BIOS_DRAW_CHAR', 'the BIOS: draw a character of its font (digits and a few signs) - r0 the character and its colour, r1 the column, r2 the row'],
+  [0x0800, 'CARTRIDGE', 'the Videocart: $55 as its first byte makes the BIOS start it at $0802', 0xf800],
+  [0x0802, 'CART_START', 'the Videocart: where the BIOS starts it'],
+  // the hardware some Videocarts carry (mimic gives it to every image that could have it)
+  ['port', 0x08, 'SABA_VECTOR_HI', 'port: the Saba Module (a flash cartridge) - the upper byte of its interrupt vector'], ['port', 0x09, 'SABA_VECTOR_LO', 'port: the Saba Module - the lower byte of its interrupt vector'],
+  ['port', 0x0a, 'SABA_CTRL', 'port: the Saba Module - bits 1-0: %11 starts its timer, not %00 lets it interrupt'], ['port', 0x0b, 'SABA_TIMER', 'port: the Saba Module - the timer, 806 µs a count ($FF stops it)'],
+  ['port', 0x0c, 'SMI_VECTOR_HI', 'port: the 3853 memory interface - the upper byte of the interrupt vector (in an image of more than 8K: the bank latch of the Saba Module)'],
+  ['port', 0x0d, 'SMI_VECTOR_LO', 'port: the 3853 - the lower byte of the interrupt vector'], ['port', 0x0e, 'SMI_CTRL', 'port: the 3853 - interrupt control, bits 1-0: %01 the external, %11 the timer interrupt'],
+  ['port', 0x0f, 'SMI_TIMER', 'port: the 3853 - the timer, a shift register stepped every 31 clocks ($FF holds it)'],
+  ['port', 0x20, 'RAM2102_HANGMAN', 'port: the 2102 RAM (1024 bits) of Videocart 18, Hangman - bit 0 write, 1 A3, 2 A2, 3 the bit to write, 7 the bit read; port $21: the other address lines'],
+  ['port', 0x24, 'RAM2102_MAZE', 'port: the 2102 RAM (1024 bits) of Videocart 10, Maze - as Hangman\'s; port $25: the other address lines'],
+  [0x2800, 'CART_RAM', 'the Videocart: 2K of RAM (Videocart 20, Schach; the multi-cartridge; flash cartridges)', 0x800],
+  [0x3000, 'MULTI_LATCH', 'the multi-cartridge: bits 4-0 choose its 8K bank at $0800, bit 5 adds $1000 (write only)'],
+  [0x3800, 'SCHACH_LAMP', 'Videocart 20, Schach: a write puts its lamp out (an access above $8000 lights it)'],
+];
+
+const MAPS = { videoplay: VIDEOPLAY, c64: C64, c128: C128, vic20: VIC20, plus4: PLUS4, c16: PLUS4, pet: PET, atari8: ATARI8, vcs: VCS, nes: NES, snes: SNES, cpc464: CPC, cpc6128: CPC,
+  zx81: ZX81, trs80: TRS80, trs80m3: TRS80, bbcb: BBC, mega65: MEGA65, amiga500: AMIGA, apple2e: APPLE2, macplus: MAC, coleco: COLECO, vectrex: VECTREX,
+  spectrum48: SPECTRUM, msx1: MSX, ti99: TI99, imsai: IMSAI };
 
 // --- lookups ---------------------------------------------------------------------------------------
 

@@ -12,7 +12,11 @@
 <nav class="hb__toc" aria-label="Inhalt">
   <a class="hb__logo" href="#top"><img src="../../images/nerdsuite.png" alt="">NerdSuite Handbuch</a>
   <ol>
-    <li><a href="#intro">Einführung</a></li>
+    <li><a href="#intro">Einführung</a>
+      <ol>
+        <li><a href="#new-project">Ein neues Projekt</a></li>
+      </ol>
+    </li>
     <li><a href="#code">Die Code-Ansicht</a>
       <ol>
         <li><a href="#code-overview">Überblick und Leiste</a></li>
@@ -33,6 +37,7 @@
         <li><a href="#debug-panels">Disassembly und Speicher</a></li>
         <li><a href="#debug-side">Register, Haltepunkte, Beobachtungen</a></li>
         <li><a href="#debug-code">Haltepunkte im Code</a></li>
+        <li><a href="#debug-basic">BASIC-Programme</a></li>
       </ol>
     </li>
     <li><a href="#disasm">Der Disassembler</a>
@@ -70,21 +75,26 @@
 
 <main class="hb__main" id="top">
 <h1>NerdSuite Handbuch</h1>
-<p class="hb__lead">Programmieren für die 8-Bit-Rechner: der Code-Editor für Assembler und BASIC, der Debugger in VICE, der Disassembler, die Hex-Ansicht und die Einstellungen.</p>
+<p class="hb__lead">Programmieren für die 8- und 16-Bit-Rechner: der Code-Editor für Assembler und BASIC, der Debugger in mimic oder VICE, der Disassembler, die Hex-Ansicht und die Einstellungen.</p>
 
 <!-- ======================================================================================= -->
 <h2 id="intro">Einführung</h2>
-<p>NerdSuite ist eine Entwicklungsumgebung für 8-Bit-Computer: die Commodore-Rechner (C64, C128, VIC-20, Plus/4, C16, PET, MEGA65), die Atari 8-Bit-Rechner und den 2600, den Amstrad / Schneider CPC, NES und SNES, den ZX81, den TRS-80 und den BBC Micro. NerdSuite läuft als kleiner Server auf Ihrem Rechner und zeigt seine Oberfläche in einem Browserfenster.</p>
+<p>NerdSuite ist eine Entwicklungsumgebung für 8- und 16-Bit-Heimcomputer und Konsolen: die Commodore-Rechner (C64, C128, VIC-20, Plus/4, C16, die PETs, MEGA65) und den Amiga, die Atari 8-Bit-Rechner und den 2600, den Amstrad / Schneider CPC, Sinclair ZX81 und ZX Spectrum, MSX, Apple II und Macintosh, den BBC Micro, den TRS-80, den TI-99/4A, NES und SNES, ColecoVision, Vectrex, den IMSAI 8080 und das Saba Videoplay / Fairchild Channel F. NerdSuite läuft als kleiner Server auf Ihrem Rechner und zeigt seine Oberfläche in einem Browserfenster.</p>
 <p>Dieses Handbuch beschreibt den Programmier-Teil von NerdSuite:</p>
 <ul>
-  <li><a href="#code">Die Code-Ansicht</a>: Assembler- (ACME, KickAssembler) und BASIC-Quellen, mit Vervollständigung, Dokumentation, Bauen und Starten.</li>
-  <li><a href="#debug">Der Debugger</a>: ein Programm im Emulator VICE, angehalten an Haltepunkten, Schritt für Schritt.</li>
+  <li><a href="#code">Die Code-Ansicht</a>: Assembler- (rat, ACME, KickAssembler) und BASIC-Quellen, mit Vervollständigung, Dokumentation, Bauen und Starten.</li>
+  <li><a href="#debug">Der Debugger</a>: ein Programm im Emulator mimic oder VICE, angehalten an Haltepunkten, Schritt für Schritt.</li>
   <li><a href="#disasm">Der Disassembler</a>: Programme und Binärdateien des Projekts oder von außen, als Code und Daten.</li>
   <li><a href="#hex">Die Hex-Ansicht</a>: jede Datei als Bytes, bearbeitbar.</li>
   <li><a href="#settings">Das Menü und die Einstellungen</a>: Editor, Farben, Toolchains, Assembler und Emulatoren.</li>
 </ul>
 <p>Die Ansichten wählt man in der Leiste links: <span class="ui">Code</span>, <span class="ui">Debugger</span>, <span class="ui">Disassembler</span> und <span class="ui">Hex</span>. Darunter folgen die Grafik- und Sound-Editoren, die nicht Teil dieses Handbuchs sind. Unter den Ansichten listet die Konsole <span class="ui">Problems</span> die Fehler und Warnungen des letzten Builds.</p>
 <div class="note">Die Oberfläche von NerdSuite ist in diesen Teilen überwiegend englisch. Das Handbuch nennt ihre Beschriftungen so, wie sie auf dem Bildschirm stehen. Beispiele und Bildschirmfotos verwenden das Beispielprojekt (<span class="ui">Open example</span> auf dem Startbildschirm): ein C64-Programm <code>src/main.asm</code>, das einen Text und Rasterbalken zeigt, und ein BASIC-Programm <code>src/hello.bas</code>.</div>
+
+<h3 id="new-project">Ein neues Projekt</h3>
+<figure><a href="../img/wizard-machine.webp"><img src="../img/wizard-machine.webp" alt="Der Assistent New project: der Rechner" loading="lazy"></a>
+<figcaption>Der erste Schritt des Assistenten: der Hersteller, dann einer seiner Rechner.</figcaption></figure>
+<p><span class="ui">New project</span> auf dem Startbildschirm öffnet einen Assistenten mit vier Schritten. <span class="ui">Machine</span>: der Hersteller (<span class="ui">Manufacturer</span>) und, in der zweiten Auswahl, einer seiner Rechner - die Zeile darunter sagt jeweils, was er ist (CPU, BASIC, die Datei eines Builds, wo sie läuft). <span class="ui">Project</span>: der Name und die ersten Programme - eine Assembler-Quelle mit ihrem Assembler (rat, ACME oder, für einen Commodore-Rechner, KickAssembler; eine CPU, die nur rat kennt, lässt keine Wahl), eine BASIC-Quelle in einem Dialekt des Rechners, und welches davon das Hauptprogramm ist. <span class="ui">Graphics and sound</span>: ein Zeichensatz, ein Titelbild, ein Sprite, ein Lied, ein Bitmap für den Anfang, soweit der Rechner sie hat. <span class="ui">Summary</span>: die Dateien, die das Projekt erhält. <span class="ui">Create</span> macht auf jedem Schritt das Projekt aus dem bisher Ausgefüllten; die ersten Programme schreiben HELLO WORLD auf den Rechner.</p>
 
 <!-- ======================================================================================= -->
 <h2 id="code">Die Code-Ansicht</h2>
@@ -97,13 +107,13 @@
 <tr><th>Element</th><th>Funktion</th></tr>
 <tr><td>Bauen (Hammer)</td><td>Baut das Programm, wie <kbd>Strg+B</kbd>. Der Tooltip nennt die Datei und mit einer Toolchain deren Schritte (z. B. <code>ACME › Exomizer › VICE</code>).</td></tr>
 <tr><td>Starten (Play)</td><td>Baut das Programm und startet es im Emulator des Rechners, wie <kbd>F5</kbd>.</td></tr>
-<tr><td>Debuggen (Käfer)</td><td>Baut es und startet es in VICE mit seinen Haltepunkten, wie <kbd>F6</kbd>. Nur für die Rechner, die VICE emuliert.</td></tr>
+<tr><td>Debuggen (Käfer)</td><td>Baut es und startet es in mimic oder VICE mit seinen Haltepunkten, wie <kbd>F6</kbd>.</td></tr>
 <tr><td>Ultimate (Chip)</td><td>Baut es und schickt es an ein Ultimate 64 im Netzwerk, wie <kbd>Umschalt+F5</kbd>. Nur bei C64-Projekten, wenn ein Ultimate in den Einstellungen eingetragen ist.</td></tr>
 <tr><td><span class="ui">New source file</span> (+)</td><td>Eine neue Assembler-, BASIC- oder C-Quelle (siehe unten).</td></tr>
 <tr><td><span class="ui">Open a source of the project</span></td><td>Ein Menü aller Quellen des Projekts.</td></tr>
 <tr><td>Rückgängig / Wiederholen</td><td><kbd>Strg+Z</kbd> / <kbd>Strg+Y</kbd>.</td></tr>
 <tr><td>Hauptprogramm (Fahne)</td><td><span class="ui">Make this the main program</span>; hervorgehoben, wenn die Datei das Hauptprogramm ist.</td></tr>
-<tr><td>Assembler</td><td>Assembler-Dateien: <span class="ui">ACME</span> oder <span class="ui">KickAssembler</span> für diese Datei.</td></tr>
+<tr><td>Assembler</td><td>Assembler-Dateien: <span class="ui">rat</span>, <span class="ui">ACME</span> oder <span class="ui">KickAssembler</span> für diese Datei.</td></tr>
 <tr><td><span class="ui">Addresses</span></td><td>Assembler-Dateien: ein Schalter - an, zeigt die Randspalte die Adressen des letzten Builds; aus, Zeilennummern.</td></tr>
 <tr><td>CPU</td><td>ACME-Dateien: die CPU des Projekts (6502, 6510, 65c02, 65816, z80, 45GS02 …).</td></tr>
 <tr><td>Dialekt</td><td>BASIC-Dateien: der BASIC-Dialekt der Datei.</td></tr>
@@ -116,7 +126,7 @@
 <p>Jede geöffnete Quelle hat einen Tab: ihren Namen, eine Fahne für das Hauptprogramm und einen Punkt, solange sie ungespeicherte Änderungen hat. Ein Tab schließt mit seinem × oder einem Mittelklick; bei ungespeicherten Änderungen fragt NerdSuite vorher. Ein Rechtsklick auf einen Tab bietet <span class="ui">Rename…</span>, <span class="ui">Make it the main program</span>, <span class="ui">Close</span> und <span class="ui">Delete the file</span>. Die offenen Tabs bleiben für die Sitzung des Browser-Tabs erhalten.</p>
 <figure><a href="../img/code-newfile.webp"><img src="../img/code-newfile.webp" alt="Der Dialog New source file" loading="lazy"></a>
 <figcaption>Eine neue Quelle: ihre Art, ihr Name, bei BASIC ihr Dialekt.</figcaption></figure>
-<p><span class="ui">New source file</span> (das + der Leiste oder hinter den Tabs) legt eine Quelle in <code>src/</code> nach einer Vorlage an: <span class="ui">Assembler (ACME)</span> (<code>.asm</code>), <span class="ui">Assembler (KickAssembler)</span>, die Include-Dateien beider (<code>.inc</code> bei ACME), <span class="ui">BASIC</span> (<code>.bas</code>) oder <span class="ui">C (for the compiler of a toolchain)</span>. Hat das Projekt noch kein Hauptprogramm, wird die neue Datei dazu.</p>
+<p><span class="ui">New source file</span> (das + der Leiste oder hinter den Tabs) legt eine Quelle in <code>src/</code> nach einer Vorlage an: <span class="ui">Assembler (ACME syntax)</span> (<code>.asm</code>), <span class="ui">Assembler (KickAssembler syntax)</span>, <span class="ui">Assembler (rat syntax, .rat)</span>, die Include-Dateien von ACME und KickAssembler (<code>.inc</code> bei ACME), <span class="ui">BASIC</span> (<code>.bas</code>) oder <span class="ui">C (for the compiler of a toolchain)</span>. Hat das Projekt noch kein Hauptprogramm, wird die neue Datei dazu.</p>
 <p><kbd>Strg+S</kbd> (<span class="ui">Save every editor into its file</span> in der App-Leiste) speichert alle Editoren. Ein Build wartet nicht darauf: Er baut den Text, den die Editoren zeigen, gespeichert oder nicht.</p>
 <h4>Die Gliederung</h4>
 <p>Für eine Assembler-Quelle listet die Seitenleiste <span class="ui">Labels</span>, <span class="ui">Macros and functions</span>, <span class="ui">Constants</span> (mit ihren Werten), <span class="ui">Zones</span> (ACME <code>!zone</code>, KickAssembler <code>.namespace</code>) und die <span class="ui">Breakpoints</span> der Datei. Lokale Labels (<code>.name</code>, <code>@name</code>) erscheinen nicht. Ein Klick springt zur Zeile. Bei BASIC listet die Gliederung die Labels des Label-Modus; ein Doppel- oder Rechtsklick benennt ein Label mit allen Sprüngen dorthin um.</p>
@@ -158,7 +168,7 @@
 <ul>
   <li><strong>Zeilennummern oder Adressen</strong>: Nach einem erfolgreichen Build einer Assembler-Quelle zeigt die Randspalte die Adresse jeder Zeile, die Bytes erzeugt (Befehle, Daten), und jedes Labels; die übrigen Zeilen bleiben leer. Der Schalter <span class="ui">Addresses</span> der Leiste schaltet auf Zeilennummern zurück. Wurde die Datei seit dem Build geändert, sind die Adressen bis zum nächsten Build abgeblendet.</li>
   <li><strong>Cursor und Markierung</strong>: Die Zeile des Cursors ist über Randspalte und Code hinweg eingerahmt; ihre Nummer oder Adresse ist fett. Markierte Zeilen erhalten auch in der Randspalte die Farbe der Markierung.</li>
-  <li><strong>Haltepunkte</strong>: Ein Klick auf eine Zeilennummer einer Assembler-Quelle setzt oder entfernt einen Haltepunkt (ein roter Punkt). Siehe <a href="#debug-code">Haltepunkte im Code</a>.</li>
+  <li><strong>Haltepunkte</strong>: Ein Klick auf eine Zeilennummer einer Assembler-Quelle setzt oder entfernt einen Haltepunkt (ein roter Punkt) - auch in einer BASIC-Quelle, auf den Rechnern, deren BASIC mimic verfolgt. Siehe <a href="#debug-code">Haltepunkte im Code</a> und <a href="#debug-basic">BASIC-Programme</a>.</li>
   <li><strong>Fehler</strong>: Die Nummer einer Zeile mit Fehler ist rot; ihr Tooltip ist die Meldung.</li>
 </ul>
 
@@ -167,44 +177,47 @@
 <tr><th>Taste</th><th>Aktion</th></tr>
 <tr><td><kbd>Strg+B</kbd></td><td>Bauen.</td></tr>
 <tr><td><kbd>F5</kbd></td><td>Bauen und im Emulator des Rechners starten. Ist der Debugger angehalten, setzt <kbd>F5</kbd> stattdessen fort.</td></tr>
-<tr><td><kbd>F6</kbd></td><td>Bauen und in VICE debuggen (siehe <a href="#debug">Der Debugger</a>).</td></tr>
+<tr><td><kbd>F6</kbd></td><td>Bauen und in mimic oder VICE debuggen (siehe <a href="#debug">Der Debugger</a>).</td></tr>
 <tr><td><kbd>Umschalt+F5</kbd></td><td>Bauen und auf dem Ultimate 64 starten (C64-Projekte).</td></tr>
 </table>
 <div class="warn"><strong>Welche Datei gebaut wird:</strong> In der Code-Ansicht bauen Bauen, Starten und Debuggen die Quelle des gewählten Tabs - außer es ist eine Include-Datei (<code>.inc</code>, <code>.h</code>, <code>.txt</code>); dann bauen sie das Hauptprogramm. In den anderen Ansichten bauen sie immer das Hauptprogramm. Das Hauptprogramm legen die Fahne der Leiste, das Menü eines Tabs oder <span class="ui">File › Project settings…</span> fest.</div>
-<p>ACME und der BASIC-Tokenizer laufen im Browser, KickAssembler auf dem Server. Nach einem erfolgreichen Build nennt eine Meldung Datei, Größe und Startadresse, mit der Aktion <span class="ui">Download</span>. Ein Assembler-Build schreibt zusätzlich eine Label-Datei für VICE (<code>.lbl</code>) und ein Listing (<code>.lst</code>).</p>
+<p>Ein BASIC-V2-Programm eines C64-Projekts kann stattdessen <strong>kompiliert</strong> werden (der Blitz der Leiste): der Build macht Maschinencode daraus, ein <code>.prg</code> mit einer Zeile <code>10 SYS 2061</code>, schnell und klein - Integer-Variablen (<code>A%</code>) und ihre Schleifen sind reiner 6502-Code, die Fließkomma-Arithmetik ist die des ROMs. Der erzeugte Assembler-Quelltext ist das Listing des Builds. Nicht kompiliert: <code>LOAD</code>, <code>SAVE</code>, <code>LIST</code>, <code>NEW</code>, <code>CONT</code>; <code>DIM</code> braucht konstante Größen, ein Integer-<code>FOR</code> sein <code>NEXT</code> nach ihm im Programm.</p>
+<p>ACME, die BASIC-Tokenizer und der BASIC-Compiler laufen im Browser, rat und KickAssembler auf dem Server. Nach einem erfolgreichen Build nennt eine Meldung Datei, Größe und Startadresse, mit der Aktion <span class="ui">Download</span>. Ein Assembler-Build schreibt zusätzlich eine Label-Datei für den Debugger (<code>.lbl</code>) und ein Listing (<code>.lst</code>).</p>
 <figure><a href="../img/code-problems.webp"><img src="../img/code-problems.webp" alt="Ein Build-Fehler in der Konsole Problems" loading="lazy"></a>
 <figcaption>Ein Build-Fehler: Die Zeile ist in der Randspalte rot, die Konsole <span class="ui">Problems</span> listet die Meldung mit ihrer Stelle.</figcaption></figure>
 <p>Die Konsole <span class="ui">Problems</span> unter der Ansicht listet Fehler und Warnungen; sie öffnet sich von selbst, wenn ein Build scheitert. Ein Klick auf eine Zeile öffnet die Datei an dieser Stelle. Das Feld <span class="ui">Filter the problems</span> schränkt die Liste ein; ihre Oberkante lässt sich ziehen.</p>
 <h4>Wo ein Programm läuft</h4>
 <table>
 <tr><th>Rechner</th><th>Emulator</th></tr>
-<tr><td>C64, C128, VIC-20, Plus/4, C16, PET</td><td>VICE (starten und debuggen)</td></tr>
-<tr><td>MEGA65</td><td>Xemu</td></tr>
-<tr><td>Atari 800 XL / 130 XE</td><td>Altirra, Atari800</td></tr>
-<tr><td>Atari 2600 (VCS)</td><td>Stella, MAME</td></tr>
-<tr><td>Amstrad / Schneider CPC</td><td>WinAPE, Caprice, MAME</td></tr>
-<tr><td>NES</td><td>Mesen, FCEUX, Nestopia, MAME</td></tr>
-<tr><td>SNES</td><td>Mesen, bsnes, Snes9x, MAME</td></tr>
-<tr><td>ZX81</td><td>EightyOne, ZEsarUX</td></tr>
-<tr><td>TRS-80</td><td>trs80gp, MAME</td></tr>
-<tr><td>BBC Micro</td><td>BeebEm, b2, MAME</td></tr>
+<tr><td>C64, C128, VIC-20, Plus/4, C16, PET 2001 / 3032 / 4032 / 8032</td><td>mimic oder VICE (starten und debuggen)</td></tr>
+<tr><td>MEGA65</td><td>mimic (Assembler-Programme starten und debuggen), Xemu</td></tr>
+<tr><td>Atari 400, 800, 800 XL, 65 XE, 130 XE</td><td>mimic (starten und debuggen), Altirra, Atari800</td></tr>
+<tr><td>Atari 2600 (VCS)</td><td>mimic (starten und debuggen), Stella, MAME</td></tr>
+<tr><td>Amstrad / Schneider CPC 464, 664, 6128</td><td>mimic (starten und debuggen), WinAPE, Caprice, MAME</td></tr>
+<tr><td>NES, SNES</td><td>mimic (starten und debuggen), Mesen, FCEUX, Nestopia, bsnes, Snes9x, MAME</td></tr>
+<tr><td>Amiga 500, 500 Plus, 1000, 2000, 1200</td><td>mimic (starten und debuggen), WinUAE, FS-UAE</td></tr>
+<tr><td>ZX81, TS1000</td><td>mimic (starten und debuggen), EightyOne, ZEsarUX</td></tr>
+<tr><td>TRS-80 Model I und III</td><td>mimic (starten und debuggen), trs80gp, MAME</td></tr>
+<tr><td>BBC Micro Model B, B+, B+ 128, Master 128</td><td>mimic (starten und debuggen), BeebEm, b2, MAME</td></tr>
+<tr><td>ZX Spectrum 48K, 128K, +2 · MSX, MSX2 · TI-99/4A · IMSAI 8080 · Saba Videoplay, Videoplay 2, Fairchild Channel F, System II · Apple II+, IIe · Macintosh Plus, SE · ColecoVision · Vectrex</td><td>mimic (starten und debuggen)</td></tr>
 </table>
-<p>Ohne Auswahl nimmt NerdSuite den ersten gefundenen Emulator; <span class="ui">Settings › Assemblers and emulators › Emulator per platform</span> wählt einen. Eine <a href="#set-chains">Toolchain</a> kann den Compiler ersetzen, einen Packer hinzufügen (Exomizer, pucrunch, Dali) und einen anderen Emulator starten.</p>
+<p>mimic startet und debuggt jeden Rechner von NerdSuite; es wird genommen, wenn es gefunden wird und kein anderer Emulator gewählt ist. <span class="ui">Settings › Assemblers and emulators › Emulator per platform</span> wählt einen. Eine <a href="#set-chains">Toolchain</a> kann den Compiler ersetzen, einen Packer hinzufügen (Exomizer, pucrunch, Dali) und einen anderen Emulator starten.</p>
+<p>Wie mimic ein Programm bekommt, hängt vom Rechner ab: eine <code>.prg</code>, eine <code>.xex</code> oder ein Modul kommt in seinen Schacht; ein Band des ZX Spectrum wird mit <code>LOAD ""</code> geladen, das NerdSuite eintippt; ein Binärprogramm von CPC, Apple II, BBC Micro, TRS-80 oder MEGA65 wird in den Speicher geschrieben und mit einem getippten <code>CALL</code>, <code>SYSTEM</code> oder <code>SYS</code> gestartet; ein BASIC-Listing (Atari, Apple II, MSX, BBC Micro, TRS-80, TI-99/4A) wird eingetippt und mit <code>RUN</code> gestartet. Das Modul des TI-99/4A wird in der Liste seines Titelbilds gewählt. mimic startet mit dem Monitorprofil <code>lite</code> (<code>--crt lite</code>).</p>
 
 <h3 id="code-asm">Assembler</h3>
-<h4>ACME und KickAssembler</h4>
-<p>Jede Assembler-Datei wird mit ACME oder KickAssembler übersetzt, gewählt in der Leiste. ACME ist eingebaut und kennt die CPUs 6502, nmos6502 (mit den illegalen Opcodes), 6510, 65c02, r65c02, w65c02, 65816, 65ce02, 4502, m65 (45GS02 des MEGA65) und z80. Die CPU-Auswahl der Leiste setzt die CPU des <em>Projekts</em>; <code>!cpu</code> in einer Quelle ändert sie für diese Quelle.</p>
-<p>KickAssembler läuft auf dem Server und braucht Java: <code>KickAss.jar</code> (Einstellung oder Umgebungsvariable <code>KICKASS</code>) und <code>java</code> (<code>JAVA</code>, sonst <code>JAVA_HOME</code> oder der PATH) - siehe <a href="#set-tools">Assembler und Emulatoren</a>. KickAssembler erzeugt 6502-Code und <code>.prg</code>-Dateien, ist also für die Commodore-Rechner.</p>
+<h4>rat, ACME und KickAssembler</h4>
+<p>Jede Assembler-Datei wird mit rat, ACME oder KickAssembler übersetzt, gewählt in der Leiste. <strong>rat</strong> läuft auf dem Server und ist der Assembler eines neuen Projekts: er liest die ACME-Syntax, die KickAssembler-Syntax und einen eigenen Dialekt (<code>.rat</code>-Dateien) und kennt jede CPU der Rechner - die 6502-Familie, 65C02, 45GS02, 65816, Z80, 8080, F8, 6809, 68000 und 68020, TMS9900. Den 6809 des Vectrex, den TMS9900 des TI-99/4A, den 8080 des IMSAI und den 68020 übersetzt nur rat. <strong>ACME</strong> ist eingebaut (es läuft im Browser, ohne Werkzeug auf dem Server) und kennt die CPUs 6502, nmos6502 (mit den illegalen Opcodes), 6510, 65c02, r65c02, w65c02, 65816, 65ce02, 4502, m65 (45GS02 des MEGA65), z80, 68000 und f8 (der Fairchild F8 des Saba Videoplay und des Channel F, mit Fairchilds Mnemonics: <code>lr a,3</code>, <code>dci table</code>, <code>pi sub</code>, <code>bnz loop</code>). Die CPU-Auswahl der Leiste setzt die CPU des <em>Projekts</em>; <code>!cpu</code> in einer Quelle ändert sie für diese Quelle.</p>
+<p>rat wird über seinen Pfad in den Einstellungen oder die Umgebungsvariable <code>RAT</code> gefunden. KickAssembler läuft auf dem Server und braucht Java: <code>KickAss.jar</code> (Einstellung oder Umgebungsvariable <code>KICKASS</code>) und <code>java</code> (<code>JAVA</code>, sonst <code>JAVA_HOME</code> oder der PATH) - siehe <a href="#set-tools">Assembler und Emulatoren</a>. KickAssembler erzeugt 6502-Code und <code>.prg</code>-Dateien, ist also für die Commodore-Rechner.</p>
 <h4>Ausgabe</h4>
-<p>Ohne <code>!to</code> schreibt ACME das Format der Plattform: <code>.prg</code> (Commodore), <code>.xex</code> (Atari), <code>.a26</code> (VCS), <code>.bin</code> mit AMSDOS-Kopf (CPC), <code>.nes</code>, <code>.sfc</code>, <code>.p</code> (ZX81), <code>.cmd</code> (TRS-80). Mit <code>!to "name", cbm|plain|…</code> entscheidet die Quelle.</p>
+<p>Ohne <code>!to</code> schreibt der Build das Format der Plattform: <code>.prg</code> (Commodore), <code>.xex</code> (Atari), <code>.a26</code> (VCS), <code>.bin</code> mit AMSDOS-Kopf (CPC), <code>.nes</code>, <code>.sfc</code>, <code>.p</code> (ZX81), <code>.tap</code> (ZX Spectrum: der Code hinter einem BASIC-Lader), <code>.rom</code> (ein MSX-Modul mit 16K ab $4000), <code>.cmd</code> (TRS-80), eine bootfähige <code>.adf</code> (Amiga) oder <code>.dsk</code> (Macintosh), eine DOS-3.3-Binärdatei (Apple II), ein Modul (ColecoVision, Vectrex, TI-99/4A ab $6000; ein Videocart des Saba Videoplay / Channel F ab $0800) oder den Speicher ab Adresse 0 (IMSAI). Mit <code>!to "name", cbm|plain|…</code> entscheidet die Quelle.</p>
 <h4>hardware.inc</h4>
-<p>Ein neues ACME-Projekt erhält <code>src/hardware.inc</code>, wenn sein Rechner eine Speicherkarte hat: Chips, ROM-Routinen, Vektoren und RAM-Bereiche als Konstanten, einzubinden mit <code>!source "hardware.inc"</code>.</p>
+<p>Ein neues Projekt in der ACME-Syntax erhält <code>src/hardware.inc</code>, wenn sein Rechner eine Speicherkarte hat: Chips, ROM-Routinen, Vektoren und RAM-Bereiche als Konstanten, einzubinden mit <code>!source "hardware.inc"</code>.</p>
 
 <h3 id="code-basic">BASIC</h3>
 <figure><a href="../img/code-basic.webp"><img src="../img/code-basic.webp" alt="hello.bas mit der roten Linie der Zeilenlänge" loading="lazy"></a>
 <figcaption>Ein BASIC-Programm des C64: PETSCII-Zeichen in den Zeichenketten und die rote Linie der längsten Zeile (80).</figcaption></figure>
 <h4>Dialekte</h4>
-<p>BASIC V2, BASIC 4.0, BASIC 3.5, BASIC 7.0, BASIC 65, Simons' BASIC, Atari BASIC, Turbo-Basic XL, Locomotive BASIC 1.1, ZX81 BASIC, TRS-80 Level II BASIC und BBC BASIC II. Den Dialekt einer Datei wählt man in der Leiste. Ein Commodore-BASIC wird zu einer tokenisierten <code>.prg</code>, ZX81 BASIC zu einer <code>.p</code>-Datei, die übrigen zu einem Listing zum Eintippen oder Laden (<code>.lst</code>, <code>.bas</code>).</p>
+<p>BASIC V2, BASIC 4.0, BASIC 3.5, BASIC 7.0, BASIC 65, Simons' BASIC, TSB (Tuned Simons' BASIC), Atari BASIC, Turbo-Basic XL, Locomotive BASIC 1.1, ZX81 BASIC, Sinclair BASIC (ZX Spectrum), MSX BASIC, TI BASIC, Applesoft BASIC, TRS-80 Level II BASIC und BBC BASIC. Den Dialekt einer Datei wählt man in der Leiste. Ein Commodore-BASIC wird zu einer tokenisierten <code>.prg</code>, ZX81 BASIC zu einer <code>.p</code>-Datei, Sinclair BASIC zu einem <code>.tap</code>-Band, das ab seiner ersten Zeile läuft; die übrigen zu einem Listing zum Eintippen oder Laden (<code>.lst</code>, <code>.bas</code>) - mimic tippt es in den Rechner.</p>
 <h4>Zeilennummern und Label-Modus</h4>
 <p>Ein Programm kann mit Zeilennummern geschrieben werden oder im <strong>Label-Modus</strong> (der Label-Knopf der Leiste): ohne Zeilennummern; eine Zeile <code>name:</code> benennt die nächste Zeile, und <code>GOTO name</code>, <code>GOSUB</code>, <code>THEN</code>, <code>ON … GOTO</code>, <code>RESTORE</code> … springen zu Labels. Der Build nummeriert die Zeilen 10, 20, 30 …. Das Umschalten wandelt das Programm in beide Richtungen um. Im Label-Modus benennt <kbd>F2</kbd> oder die Leiste ein Label mit allen Sprüngen dorthin um; ohne ihn bietet die Leiste <span class="ui">Renumber the lines (10, 20, 30 …) with GOTO, GOSUB and THEN</span>.</p>
 <h4>PETSCII und Steuercodes</h4>
@@ -230,7 +243,7 @@
 <p>Der Bildschirmeditor eines Rechners nimmt nur Zeilen bis zu einer bestimmten Länge an (C64: 80, VIC-20: 88, C128: 160 …; <a href="#set-editor">Einstellungen › Editor</a>). Der Editor zeigt diese Länge als rote senkrechte Linie; der Teil einer Zeile dahinter ist rot, und eine Taste, die eine Zeile zu lang machen würde, wird nicht angenommen (Enter, Löschen und Einfügen schon). Wie eine Zeile gezählt wird, hängt vom BASIC ab:</p>
 <ul>
   <li>Ein BASIC mit <strong>Tokens</strong> (die Commodore-Rechner, der ZX81) wird gezählt, wie es getippt wird: ein Schlüsselwort in seiner kürzesten Form (<code>?</code> für PRINT, <code>pO</code> für POKE, <code>goS</code> für GOSUB; beim ZX81 eine Taste). Eine solche Zeile darf über die rote Linie gehen - nach <code>LIST</code> ist sie aber länger, als der Bildschirmeditor annimmt.</li>
-  <li>Ein BASIC aus <strong>Text</strong> (Atari, CPC, TRS-80, BBC) wird gezählt, wie es geschrieben ist.</li>
+  <li>Ein BASIC aus <strong>Text</strong> (Atari, CPC, Apple II, MSX, TI-99/4A, TRS-80, BBC) wird gezählt, wie es geschrieben ist.</li>
 </ul>
 <p>Der Build warnt vor zu langen Zeilen, auch im Label-Modus.</p>
 
@@ -240,27 +253,28 @@
 <!-- ======================================================================================= -->
 <h2 id="debug">Der Debugger</h2>
 <figure><a href="../img/debug-stopped.webp"><img src="../img/debug-stopped.webp" alt="Der Debugger, angehalten an einem Haltepunkt" loading="lazy"></a>
-<figcaption>Angehalten bei <code>.wait</code>: das Disassembly um den PC mit Labels und Quellzeilen des Builds, der Speicher, die Register, ein Haltepunkt, eine Beobachtung und der Bildschirm des Emulators.</figcaption></figure>
+<figcaption>Angehalten bei <code>.wait</code>: das BASIC-Programm, wie der Rechner es hält (die <code>SYS</code>-Zeile, die den Code gestartet hat), das Disassembly um den PC mit den Labels des Builds, der Speicher, die Register, ein Haltepunkt, die BASIC-Variablen und der BASIC-Stapel, eine Beobachtung und der Bildschirm des Emulators.</figcaption></figure>
 
 <h3 id="debug-start">Eine Sitzung starten</h3>
-<p>Der Debugger arbeitet mit <strong>VICE</strong> (Version 3.5 oder neuer), also mit C64, C128, VIC-20, Plus/4, C16 und PET. NerdSuite startet VICE selbst mit seinem Binär-Monitor; VICE braucht keine eigene Einrichtung. Der Server sucht VICE im Pfad der Einstellungen (<span class="ui">VICE</span> unter <a href="#set-tools">Assembler und Emulatoren</a>), dann in der Umgebungsvariablen <code>VICE</code>, dann im PATH.</p>
-<p><kbd>F6</kbd> (oder der Käfer der Code-Leiste oder der Hammer der Debugger-Leiste) baut das Programm, startet VICE für den Rechner des Projekts (oder nimmt das laufende VICE), setzt die Haltepunkte, lädt das Programm, startet es und zeigt den Debugger. <kbd>F5</kbd> startet ein Programm ebenfalls in VICE, aber ohne seine Haltepunkte. Auf anderen Rechnern läuft das Programm nur.</p>
-<figure><a href="../img/debug-idle.webp"><img src="../img/debug-idle.webp" alt="Der Debugger ohne VICE" loading="lazy"></a>
-<figcaption>Vor einer Sitzung: <span class="ui">VICE is not running</span>. Die Haltepunkte der Quellen stehen schon in der Liste.</figcaption></figure>
+<p>Der Debugger arbeitet mit <strong>mimic</strong> - jedem Rechner von NerdSuite - und mit <strong>VICE</strong> (Version 3.5 oder neuer) für C64, C128, VIC-20, Plus/4, C16 und PET. NerdSuite startet den Emulator selbst; keiner braucht eine eigene Einrichtung. Der Server sucht sie in den Pfaden der Einstellungen (<span class="ui">Mimic</span> und <span class="ui">VICE</span> unter <a href="#set-tools">Assembler und Emulatoren</a>), dann in den Umgebungsvariablen <code>MIMIC</code> und <code>VICE</code>, dann im PATH; mimic braucht die ROMs des Rechners (sein Ordner <code>roms</code> oder <code>~/.mimic/roms</code>). Für einen Commodore-Rechner wählt <span class="ui">Emulator per platform</span> zwischen beiden; ohne Wahl wird mimic genommen, wenn es gefunden wird.</p>
+<p><kbd>F6</kbd> (oder der Käfer der Code-Leiste oder der Hammer der Debugger-Leiste) baut das Programm, startet den Emulator für den Rechner des Projekts (oder nimmt den laufenden), setzt die Haltepunkte, lädt das Programm, startet es und zeigt den Debugger. <kbd>F5</kbd> startet ein Programm ebenfalls dort, aber ohne seine Haltepunkte. Register, Flags und Disassembly sind die der CPU des Rechners: 6502, 65816, 45GS02, Z80, 8080, 6809, 68000, TMS9900, F8 (mit seinem Scratchpad).</p>
+<figure><a href="../img/debug-idle.webp"><img src="../img/debug-idle.webp" alt="Der Debugger vor einer Sitzung" loading="lazy"></a>
+<figcaption>Vor einer Sitzung: der Emulator läuft nicht. Die Haltepunkte der Quellen stehen schon in der Liste.</figcaption></figure>
 
 <h3 id="debug-bar">Die Leiste</h3>
 <table>
 <tr><th>Element</th><th>Funktion</th></tr>
-<tr><td>Rechner</td><td>Der Rechner, den VICE emuliert (der Rechner des Projekts).</td></tr>
-<tr><td><span class="ui">Start VICE</span> / <span class="ui">Stop VICE</span></td><td>Startet den Emulator (ohne Programm) oder beendet ihn.</td></tr>
+<tr><td>Rechner</td><td>Der Rechner, den der Emulator ausführt (der Rechner des Projekts).</td></tr>
+<tr><td><span class="ui">Start mimic</span> / <span class="ui">Stop mimic</span> (oder VICE)</td><td>Startet den Emulator (ohne Programm) oder beendet ihn.</td></tr>
 <tr><td>Hammer</td><td>Hauptprogramm bauen, laden und mit seinen Haltepunkten starten, wie <kbd>F6</kbd>.</td></tr>
 <tr><td><span class="ui">Continue</span> / <span class="ui">Pause</span></td><td><kbd>F8</kbd>; angehalten auch <kbd>F5</kbd>.</td></tr>
 <tr><td><span class="ui">Step into</span></td><td><kbd>F11</kbd>: ein Befehl.</td></tr>
 <tr><td><span class="ui">Step over</span></td><td><kbd>F10</kbd>: ein Befehl, ein <code>jsr</code> als Ganzes.</td></tr>
 <tr><td><span class="ui">Step out</span></td><td><kbd>Umschalt+F11</kbd>: läuft bis zum <code>rts</code> der Routine.</td></tr>
+<tr><td><span class="ui">Step a statement of the BASIC line</span>, der Listenknopf</td><td><kbd>F7</kbd> und die Schritte als BASIC-Zeilen oder als Befehle der CPU: solange ein BASIC-Programm in mimic angehalten ist, siehe <a href="#debug-basic">BASIC-Programme</a>.</td></tr>
 <tr><td><span class="ui">Reset the machine</span></td><td>Ein Soft-Reset.</td></tr>
 <tr><td><span class="ui">Read the state again</span></td><td>Liest Register, Speicher und den Rest neu.</td></tr>
-<tr><td>Status</td><td><span class="ui">Running</span> oder <span class="ui">Stopped at $084e (.wait) · src/main.asm:38 · BASIC line 10</span>: der PC, sein Label, seine Quellzeile und - bei C64, VIC-20 und C128 - die BASIC-Zeile, die gerade läuft.</td></tr>
+<tr><td>Status</td><td><span class="ui">Running</span> oder <span class="ui">Stopped at BASIC line 10 · $084e (.wait) · src/main.asm:38</span>: die BASIC-Zeile, die gerade läuft (mimic: C64, VIC-20 und PET, mit der Anweisung; ohne mimics BASIC-Debugger steht sie am Ende: C64, VIC-20, C128), der PC, sein Label und seine Quellzeile.</td></tr>
 </table>
 <p>Die Schritt-Tasten wirken, solange die CPU angehalten ist, egal wo der Fokus liegt. Ein „bis zum Cursor laufen“ gibt es nicht: Ein Haltepunkt <em>einmal</em> (unten) leistet dasselbe.</p>
 
@@ -271,7 +285,7 @@
 <h3 id="debug-side">Register, Haltepunkte, Beobachtungen</h3>
 <p>Die Seitenleiste <span class="ui">Debugger</span> hat diese Abschnitte:</p>
 <ul>
-  <li><span class="ui">Registers</span>: PC, A, X, Y und SP, bearbeitbar (hex oder ein Label); die Flags N V B D I Z C - ein Klick schaltet eines um; weitere Werte von VICE (der Port des 6510, die Rasterzeile, Takte) und die 16 Bytes des Stapels über SP.</li>
+  <li><span class="ui">Registers</span>: PC, A, X, Y und SP eines 6502, bearbeitbar (hex oder ein Label) - bei einer anderen CPU deren Register; die Flags (N V B D I Z C) - ein Klick schaltet eines um; weitere Werte des Emulators (weitere Register, die Rasterzeile, Takte) und die 16 Bytes des Stapels über SP.</li>
   <li><span class="ui">Breakpoints and watchpoints</span>: die Haltepunkte der Quellen (an/aus, ihre Zeile, eine Bedingung) und die hier angelegten, mit ihren Treffern. Das + öffnet:</li>
 </ul>
 <figure><a href="../img/debug-breakpoint-dialog.webp"><img src="../img/debug-breakpoint-dialog.webp" alt="Neuer Haltepunkt oder Watchpoint" loading="lazy"></a>
@@ -287,18 +301,31 @@
 <ul>
   <li><span class="ui">Watches</span>: Werte, die bei jedem Halt gelesen werden - als <span class="ui">byte</span> (hex, dezimal, Bits), <span class="ui">word (little endian)</span>, <span class="ui">8 bytes</span> oder <span class="ui">text (16 chars)</span>. Eine Beobachtung nimmt eine Adresse oder ein <em>Label</em> des Builds; eine Konstante (<code>BORDER = $d020</code>) ist kein Label: Geben Sie ihre Adresse an.</li>
   <li><span class="ui">Screen</span>: der Bildschirm des Emulators beim Halt, mit <span class="ui">Live while running (every second)</span>.</li>
-  <li><span class="ui">Log</span>: was VICE und der Debugger gemeldet haben, mit <span class="ui">Clear the log</span>.</li>
+  <li><span class="ui">Log</span>: was der Emulator und der Debugger gemeldet haben, mit <span class="ui">Clear the log</span>.</li>
 </ul>
 
 <h3 id="debug-code">Haltepunkte im Code</h3>
 <figure><a href="../img/debug-code-here.webp"><img src="../img/debug-code-here.webp" alt="Die Zeile, an der die CPU hält, im Code" loading="lazy"></a>
 <figcaption>Hält die CPU, markiert die Code-Ansicht die Zeile des PC (<code>084e</code>) - hier einen Schritt nach dem Haltepunkt bei <code>.frame</code>.</figcaption></figure>
-<p>Ein Klick auf eine Zeilennummer einer Assembler-Quelle setzt einen Haltepunkt auf die erste Adresse, die die Zeile erzeugt (BASIC läuft im Interpreter des Rechners: keine Haltepunkte). Nach jedem Build wandern die Haltepunkte auf die neuen Adressen; eine Zeile ohne Code erhält keinen Haltepunkt. Die Haltepunkte eines Projekts bleiben für die Sitzung des Browser-Tabs erhalten. Hält die CPU, öffnet die Code-Ansicht die Datei des PC und markiert seine Zeile, und der Debugger liest Register, Speicher, Beobachtungen und Bildschirm neu.</p>
+<p>Ein Klick auf eine Zeilennummer einer Assembler-Quelle setzt einen Haltepunkt auf die erste Adresse, die die Zeile erzeugt (eine BASIC-Quelle: siehe <a href="#debug-basic">BASIC-Programme</a>). Nach jedem Build wandern die Haltepunkte auf die neuen Adressen; eine Zeile ohne Code erhält keinen Haltepunkt. Die Haltepunkte eines Projekts bleiben für die Sitzung des Browser-Tabs erhalten. Hält die CPU, öffnet die Code-Ansicht die Datei des PC und markiert seine Zeile, und der Debugger liest Register, Speicher, Beobachtungen und Bildschirm neu.</p>
+
+<h3 id="debug-basic">BASIC-Programme</h3>
+<p>mimic verfolgt den BASIC-Interpreter des C64, des VIC-20 und des PET (nötig ist ein mimic mit dem Debug-Protokoll 11 oder neuer; VICE kann das nicht). Ein BASIC-Programm dieser Rechner lässt sich dann wie ein Assembler-Programm debuggen, nach seinen Zeilen:</p>
+<ul>
+  <li><strong>Haltepunkte</strong>: Ein Klick auf eine Zeilennummer am Rand einer BASIC-Quelle setzt einen Haltepunkt auf diese Zeile des Programms - im Label-Modus und bei <code>DATA @embed</code> auf die Zeilennummer, die der Build ihr gegeben hat. Das Programm hält, wenn es die Zeile betritt. Ein kompiliertes Programm (der Blitz der Code-Leiste) ist Maschinencode: Es nimmt keine BASIC-Haltepunkte.</li>
+  <li><strong>F6</strong> baut das Programm, lädt es, setzt die Haltepunkte und startet es. Hält es, zeigt die Leiste <span class="ui">Stopped at BASIC line 30, statement 2</span>, und die Code-Ansicht markiert die Zeile der Quelle.</li>
+  <li><strong>Das Feld BASIC</strong> neben der Disassemblierung listet das Programm, wie der Rechner es hält. Die Zeile, in der das Programm steht, ist hervorgehoben, die Anweisung, an der es steht, markiert. Der Punkt links einer Zeile setzt oder entfernt einen Haltepunkt, ein Klick auf die Zeilennummer öffnet die Zeile in der Code-Ansicht, ein Rechtsklick darauf lässt das Programm bis zu dieser Zeile laufen.</li>
+  <li><strong>Schritte</strong>: Solange das Programm in einer BASIC-Zeile hält, sind die Schritt-Tasten die von BASIC. <kbd>F11</kbd> geht zur nächsten Zeile, in ein <code>GOSUB</code> hinein; <kbd>F10</kbd> zur nächsten Zeile hier, ein <code>GOSUB</code> als ein Schritt; <kbd>Shift+F11</kbd> läuft, bis das Unterprogramm zurückgekehrt ist; <kbd>F7</kbd> (der Pfeil der Leiste) geht eine Anweisung der Zeile weiter. Der Listen-Knopf der Leiste schaltet die Schritte auf die Befehle der CPU - den Interpreter im ROM - und zurück. Ein Programm, das wartet (ein <code>INPUT</code>, eine Taste), läuft weiter: Der Schritt endet an der nächsten Zeile, die es erreicht.</li>
+  <li><span class="ui">BASIC variables</span> in der Seitenleiste: die Variablen mit Typ und Wert, in der Reihenfolge, in der das Programm sie angelegt hat. Ein neuer Wert wird sofort geschrieben (eine Zeichenkette behält ihre Länge). Ein Feld zeigt seine Größe; ein Klick listet seine ersten 64 Elemente, die sich ebenfalls ändern lassen.</li>
+  <li><span class="ui">BASIC stack</span>: die offenen <code>GOSUB</code>s und Schleifen (<code>FOR</code>; <code>REPEAT</code> und <code>LOOP</code> von Simons' BASIC und TSB), die innerste zuerst, mit der Zeile, in der sie stehen. Ein Klick öffnet die Zeile.</li>
+  <li><strong>Simons' BASIC und TSB</strong> kommen als Modul: Ein Programm in einem dieser Dialekte startet den C64 von mimic mit eingestecktem Modul. Dessen Abbild (<code>.crt</code>) wird in <code>~/.mimic</code> oder neben mimic gefunden oder in den Einstellungen genannt (<span class="ui">Cartridges</span>). Das Feld BASIC listet dann die Befehle der Erweiterung, ein <code>EXEC</code> zählt wie ein <code>GOSUB</code> (Step over, Step out), und die offenen <code>REPEAT</code>- und <code>LOOP</code>-Schleifen stehen im Stack - hinter den <code>GOSUB</code>s und <code>FOR</code>-Schleifen, weil die Erweiterung sie getrennt führt.</li>
+</ul>
+<p>Ein Assembler-Programm, das eine <code>SYS</code>-Zeile startet, wird wie bisher nach seinen Adressen debuggt. BASIC-Programme anderer Rechner laufen ohne Haltepunkte.</p>
 
 <!-- ======================================================================================= -->
 <h2 id="disasm">Der Disassembler</h2>
-<figure><a href="../img/disasm-view.webp"><img src="../img/disasm-view.webp" alt="Der Disassembler mit demo.prg" loading="lazy"></a>
-<figcaption>Der Build <code>demo.prg</code>: die BASIC-Zeile mit ihrem SYS, der davon verfolgte Code mit den Namen der C64-Register, rechts die Bytes (8 je Zeile), in der Seitenleiste die Analyse.</figcaption></figure>
+<figure><a href="../img/disasm-view.webp"><img src="../img/disasm-view.webp" alt="Der Disassembler mit main.prg" loading="lazy"></a>
+<figcaption>Der Build <code>main.prg</code>: die BASIC-Zeile mit ihrem SYS, der davon verfolgte Code mit den Namen der C64-Register, rechts die Bytes (8 je Zeile), in der Seitenleiste die Analyse.</figcaption></figure>
 
 <h3 id="disasm-files">Dateien und Formate</h3>
 <p>Die Dateiauswahl der Leiste listet die Programme des Projekts (<code>.prg .bin .raw .dat .a26 .xex .nes .sfc .smc .rom</code>), die Dateien des letzten Builds (<span class="ui">name (build)</span>) und Dateien von außen: auf die Ansicht gezogen oder mit <span class="ui">Open a file from the disk</span> geöffnet (bis 16 MB; sie bleiben, solange der Tab offen ist, <span class="ui">Add the file to the project</span> behält sie dauerhaft). Die Hex-Ansicht öffnet ihre Datei hier mit <span class="ui">Disassemble the file</span>.</p>
@@ -334,7 +361,7 @@
 <p>Bereiche markiert man mit der Leiste, den Knöpfen der Seitenleiste oder Tasten: <kbd>C</kbd> Code, <kbd>D</kbd> Bytes, <kbd>W</kbd> Wörter, <kbd>T</kbd> Text, <kbd>P</kbd> PETSCII, <kbd>S</kbd> Bildschirmcodes, <kbd>H</kbd> Zeichen, <kbd>R</kbd> Sprites, <kbd>M</kbd> Bitmap, <kbd>I</kbd> Kacheln, <kbd>U</kbd> Markierung entfernen. Markierungen, Namen, Ladeadresse und Einsprungpunkte werden im Projekt gespeichert (<code>nerdsuite.json</code>).</p>
 
 <h3 id="disasm-labels">Labels und Namen</h3>
-<p>Adressen in der Datei erhalten Labels <code>l_xxxx</code> (Code) und <code>d_xxxx</code> (Daten); eine Adresse innerhalb einer Zeile ist <code>label+versatz</code>. <kbd>F2</kbd> oder ein Doppelklick gibt einem Label einen eigenen Namen (ein leerer Name gibt ihm seinen Adressnamen zurück); <kbd>Strg+Z</kbd> macht es rückgängig. Adressen des Rechners erhalten die Namen seiner Speicherkarte - <code>sta VIC_BORDER</code> - für C64, C128, VIC-20, Plus/4, C16, PET, MEGA65, Atari 8-Bit und VCS, NES, SNES, CPC, ZX81, TRS-80 und BBC Micro.</p>
+<p>Adressen in der Datei erhalten Labels <code>l_xxxx</code> (Code) und <code>d_xxxx</code> (Daten); eine Adresse innerhalb einer Zeile ist <code>label+versatz</code>. <kbd>F2</kbd> oder ein Doppelklick gibt einem Label einen eigenen Namen (ein leerer Name gibt ihm seinen Adressnamen zurück); <kbd>Strg+Z</kbd> macht es rückgängig. Adressen des Rechners erhalten die Namen seiner Speicherkarte - <code>sta VIC_BORDER</code> - für C64, C128, VIC-20, Plus/4, C16, PET, MEGA65, Amiga, Atari 8-Bit und VCS, NES, SNES, CPC, ZX81, ZX Spectrum, MSX, TI-99/4A, Apple II, Macintosh, ColecoVision, Vectrex, TRS-80, BBC Micro, IMSAI 8080 und Saba Videoplay / Channel F (seine I/O-Ports).</p>
 <p>Die Kommentare erzeugt NerdSuite: die Beschreibung eines Registers oder einer ROM-Routine, die Bedeutung eines geschriebenen Werts (<code>$1b: y scroll 3 · rows 25 · screen on</code>), der Text einer BASIC-Zeile, <code>char n</code>, <code>sprite n</code> und Ähnliches. Eigene Kommentare sind nicht möglich.</p>
 <p><kbd>Enter</kbd> oder ein Doppelklick auf eine Zeile folgt ihrem Sprung; <kbd>Rücktaste</kbd> kehrt zurück. Die Suche der Kopfzeile (<span class="ui">Find in the disassembly</span>) findet Labels, Befehle und Adressen.</p>
 
@@ -355,8 +382,8 @@
 
 <!-- ======================================================================================= -->
 <h2 id="hex">Die Hex-Ansicht</h2>
-<figure><a href="../img/hex-view.webp"><img src="../img/hex-view.webp" alt="Die Hex-Ansicht mit demo.prg" loading="lazy"></a>
-<figcaption><code>demo.prg</code> in der Hex-Ansicht: Adressen ab seiner Ladeadresse, die Bytes, PETSCII, rechts das Byte am Cursor, der Code ab dort und die Datei.</figcaption></figure>
+<figure><a href="../img/hex-view.webp"><img src="../img/hex-view.webp" alt="Die Hex-Ansicht mit main.prg" loading="lazy"></a>
+<figcaption><code>main.prg</code> in der Hex-Ansicht: Adressen ab seiner Ladeadresse, die Bytes, PETSCII, rechts das Byte am Cursor, der Code ab dort und die Datei.</figcaption></figure>
 
 <h3 id="hex-files">Dateien</h3>
 <p>Die Dateiauswahl listet jede Datei des Projekts, die Dateien des letzten Builds (<span class="ui">name (build)</span>) und Dateien von außen (<span class="ui">name (dropped)</span>, hineingezogen oder mit <span class="ui">Open a file from the disk</span>, bis 16 MB). Dateien ohne eigenen Editor öffnen sich auch aus der Dateiliste hier.</p>
@@ -430,7 +457,7 @@
 </table>
 <figure><a href="../img/settings-platforms.webp"><img src="../img/settings-platforms.webp" alt="BASIC und Assembler je Plattform" loading="lazy"></a>
 <figcaption>Je Plattform: die längste BASIC-Zeile.</figcaption></figure>
-<p><span class="ui">BASIC and assembler per platform</span> hat eine Zeile für jeden Rechner mit BASIC: <span class="ui">Max. BASIC line length</span>, leer für den Wert des Rechners (C64 80, C128 160, VIC-20 / Plus/4 / C16 88, PET 80, MEGA65 160, Atari 120, CPC 255, TRS-80 240, BBC 238, ZX81 ohne Grenze), <code>0</code> für keine Grenze. Der Hinweis unter dem Feld sagt, wie die Plattform zählt: Tasten mit abgekürzten Schlüsselwörtern oder Zeichen, wie geschrieben (siehe <a href="#code-basic">Die längste Zeile</a>). <span class="ui">The editor as it was</span> setzt den Editor und diese Werte zurück, nicht die Farben.</p>
+<p><span class="ui">BASIC and assembler per platform</span> hat eine Zeile für jeden Rechner mit BASIC: <span class="ui">Max. BASIC line length</span>, leer für den Wert des Rechners (C64 80, C128 160, VIC-20 / Plus/4 / C16 88, PET 80, MEGA65 160, Atari 120, CPC 255, MSX 255, Apple II 239, TRS-80 240, BBC 238, TI-99/4A 112, ZX81 und ZX Spectrum ohne Grenze), <code>0</code> für keine Grenze. Der Hinweis unter dem Feld sagt, wie die Plattform zählt: Tasten mit abgekürzten Schlüsselwörtern oder Zeichen, wie geschrieben (siehe <a href="#code-basic">Die längste Zeile</a>). <span class="ui">The editor as it was</span> setzt den Editor und diese Werte zurück, nicht die Farben.</p>
 
 <h3 id="set-colours">Farben</h3>
 <figure><a href="../img/settings-colours.webp"><img src="../img/settings-colours.webp" alt="Die Farben der Token" loading="lazy"></a>
@@ -442,7 +469,7 @@
 <figcaption>Eine Toolchain: ACME übersetzt, Exomizer packt, der Emulator des Rechners startet das Programm.</figcaption></figure>
 <p>Eine Toolchain legt fest, was Bauen und Starten mit einem Programm tun: übersetzen, packen, starten. <span class="ui">Add a toolchain</span> beginnt mit einer Vorlage (<span class="ui">ACME › Exomizer › VICE (C64)</span>, <span class="ui">KickAssembler › Exomizer › VICE (C64)</span>, <span class="ui">64tass › VICE (C64)</span>, <span class="ui">cc65 (C) › VICE (C64)</span>, <span class="ui">oscar64 (C) › Exomizer › VICE (C64)</span> oder leer). Jede hat einen Namen, einen Rechner (oder alle Rechner) und drei Schritte:</p>
 <ul>
-  <li><span class="ui">Compiler</span>: <span class="ui">As the project sets it</span>, <span class="ui">ACME</span>, <span class="ui">KickAssembler</span> oder <span class="ui">A command…</span> - mit <code>{main}</code> (die Quelle), <code>{out}</code> (das Programm), <code>{dir}</code>, <code>{name}</code>, <code>{platform}</code>.</li>
+  <li><span class="ui">Compiler</span>: <span class="ui">As the project sets it</span>, <span class="ui">rat</span>, <span class="ui">ACME</span>, <span class="ui">KickAssembler</span> oder <span class="ui">A command…</span> - mit <code>{main}</code> (die Quelle), <code>{out}</code> (das Programm), <code>{dir}</code>, <code>{name}</code>, <code>{platform}</code>.</li>
   <li><span class="ui">Packer</span>: <span class="ui">None</span>, <span class="ui">Exomizer</span>, <span class="ui">pucrunch</span>, <span class="ui">Dali</span> oder ein Befehl mit <code>{in}</code>, <code>{out}</code>, <code>{exec}</code> (wo es startet); eigene Optionen.</li>
   <li><span class="ui">Emulator</span>: <span class="ui">The one of the machine</span>, ein Emulator, <span class="ui">Ultimate 64 (a real C64)</span> oder ein Befehl mit <code>{file}</code>.</li>
 </ul>
@@ -454,8 +481,9 @@
 <p>Für jedes Werkzeug ein <span class="ui">Path</span> - das Programm oder sein Ordner. Ein hier gesetzter Pfad geht der Umgebungsvariablen des Werkzeugs vor; ein leeres Feld nimmt die Variable oder den Standard. Unter dem Feld zeigt NerdSuite, was es gefunden hat, <span class="ui">not found</span> oder dass ein anderer Pfad verwendet wird.</p>
 <table>
 <tr><th>Gruppe</th><th>Werkzeuge (Umgebungsvariable)</th></tr>
-<tr><td>Emulatoren</td><td>VICE (<code>VICE</code>, der Ordner von x64sc), Altirra, Atari800, WinAPE, Caprice, Stella, Mesen, FCEUX, Nestopia, bsnes, Snes9x, EightyOne, ZEsarUX, trs80gp, BeebEm, b2, Xemu, MAME</td></tr>
-<tr><td>Assembler</td><td>KickAssembler (<code>KICKASS</code>, KickAss.jar oder sein Ordner), Java (<code>JAVA</code>)</td></tr>
+<tr><td>Emulatoren</td><td>Mimic (<code>MIMIC</code>, mimic.exe oder sein Ordner mit <code>roms</code>), VICE (<code>VICE</code>, der Ordner von x64sc), Altirra, Atari800, WinAPE, Caprice, Stella, Mesen, FCEUX, Nestopia, bsnes, Snes9x, EightyOne, ZEsarUX, trs80gp, BeebEm, b2, Xemu, WinUAE, FS-UAE, MAME</td></tr>
+<tr><td>Assembler</td><td>rat (<code>RAT</code>, rat.exe oder sein Ordner), KickAssembler (<code>KICKASS</code>, KickAss.jar oder sein Ordner), Java (<code>JAVA</code>)</td></tr>
+<tr><td>Cartridges (Steckmodule)</td><td>Simons' BASIC (<code>SIMONS_BASIC</code>), TSB (<code>TSB</code>): das <code>.crt</code>-Abbild oder sein Ordner - sonst <code>~/.mimic</code> oder neben mimic</td></tr>
 <tr><td>Packer</td><td>Exomizer (<code>EXOMIZER</code>), pucrunch (<code>PUCRUNCH</code>), Dali (<code>DALI</code>)</td></tr>
 </table>
 <p><span class="ui">Ultimate 64</span>: die <span class="ui">Address</span> (Name oder IP) eines Ultimate 64 oder Ultimate-II+ im Netzwerk, für <kbd>Umschalt+F5</kbd> (REST-API, Firmware 3.11 oder neuer), und sein <span class="ui">Password</span>, falls es eines hat; der Status zeigt, ob das Gerät antwortet. <span class="ui">Emulator per platform</span> wählt den Emulator, den Starten je Plattform verwendet; ohne Wahl den ersten gefundenen.</p>
@@ -468,9 +496,10 @@
 <tr><td><kbd>Strg+B</kbd></td><td>Bauen</td><td>überall</td></tr>
 <tr><td><kbd>F5</kbd></td><td>Bauen und starten (angehalten: fortsetzen)</td><td>überall</td></tr>
 <tr><td><kbd>Umschalt+F5</kbd></td><td>Bauen und auf dem Ultimate 64 starten</td><td>überall</td></tr>
-<tr><td><kbd>F6</kbd></td><td>Bauen und in VICE debuggen</td><td>überall</td></tr>
+<tr><td><kbd>F6</kbd></td><td>Bauen und in mimic oder VICE debuggen</td><td>überall</td></tr>
 <tr><td><kbd>F8</kbd></td><td>Anhalten / fortsetzen</td><td>Debugger</td></tr>
 <tr><td><kbd>F10</kbd> / <kbd>F11</kbd> / <kbd>Umschalt+F11</kbd></td><td>Schritt über / hinein / heraus</td><td>Debugger</td></tr>
+<tr><td><kbd>F7</kbd></td><td>Eine Anweisung einer BASIC-Zeile weiter</td><td>Debugger (BASIC in mimic)</td></tr>
 <tr><td><kbd>Strg+F</kbd></td><td>Suchen; <kbd>Enter</kbd> nächster, <kbd>Umschalt+Enter</kbd> voriger Treffer, <kbd>Esc</kbd> leeren</td><td>Code, Disassembler, Hex</td></tr>
 <tr><td><kbd>Strg+Leertaste</kbd></td><td>Vorschläge am Cursor</td><td>Code</td></tr>
 <tr><td><kbd>Umschalt</kbd> (gehalten)</td><td>Dokumentation des Worts unter der Maus</td><td>Code</td></tr>

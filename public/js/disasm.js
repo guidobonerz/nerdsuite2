@@ -40,6 +40,7 @@ export const typeName = t => (t === 'code' ? 'Code' : DATA_TYPES[t]?.name ?? t);
 
 const z80 = cpu => String(cpu).toLowerCase() === 'z80';
 const w816 = cpu => String(cpu) === '65816';
+const f8 = cpu => String(cpu).toLowerCase() === 'f8';
 const FLAGS = { m8: true, x8: true };                    // the 65816 after a reset: 8 bit registers
 
 // --- regions ------------------------------------------------------------------------------------
@@ -111,11 +112,15 @@ const PRG_MACHINES = { 0x0801: 'c64', 0x1c01: 'c128', 0x1001: 'vic20', 0x1201: '
 // the layout of a file by its name: { head, base, split, entries, cpu?, note } - head: the bytes before the
 // code (a load address, a cartridge header), base: the address of the first byte after them, split:
 // where what the CPU sees ends, entries: from the vectors of a cartridge
-export function fileLayout(name, bytes) {
+// (project: the machine of the project - a .bin of a Videoplay project that starts with $55 is a Videocart)
+export function fileLayout(name, bytes, project = null) {
+  if (project && platformOf(project).mimic?.machine === 'channelf' && /\.bin$/i.test(name) && bytes[0] === 0x55) {
+    return { ...cartLayout(name.replace(/\.bin$/i, '.chf'), bytes), machine: project };
+  }
   const n = bytes.length, word = o => bytes[o] | bytes[o + 1] << 8;
   if (/\.prg$/i.test(name) && n > 2) return { head: 2, base: word(0), split: n - 2, entries: [], source: 'prg', machine: PRG_MACHINES[word(0)] ?? 'c64' };
   const cart = cartLayout(name, bytes);
-  return cart && { ...cart, machine: /\.nes$/i.test(name) ? 'nes' : /\.a26$/i.test(name) ? 'vcs' : 'snes' };
+  return cart && { ...cart, machine: /\.nes$/i.test(name) ? 'nes' : /\.a26$/i.test(name) ? 'vcs' : /\.chf$/i.test(name) ? 'videoplay' : 'snes' };
 }
 function cartLayout(name, bytes) {
   const n = bytes.length, word = o => bytes[o] | bytes[o + 1] << 8;
@@ -135,6 +140,10 @@ function cartLayout(name, bytes) {
   if (/\.a26$/i.test(name) && n >= 2048 && n <= 4096) {
     const base = 0x10000 - n;
     return { head: 0, base, split: n, entries: [base + (word(n - 4) & (n - 1))], cpu: '6502' };
+  }
+  // a Videocart of the Channel F / the Saba Videoplay: at $0800, the BIOS starts it at $0802 when its first byte is $55
+  if (/\.chf$/i.test(name) && n > 2) {
+    return { head: 0, base: 0x0800, split: Math.min(n, 0xf800), entries: bytes[0] === 0x55 ? [0x0802] : [], cpu: 'f8', note: 'a Videocart at $0800: the BIOS starts it at $0802' };
   }
   return null;
 }
@@ -158,6 +167,11 @@ function decode(data, off, base, cpu, flags = FLAGS) {
     else if (mn === 'jr' || mn === 'djnz' || mn === 'call') { jumps = [target]; if (mn === 'jr' && !cond) flow = 'stop'; }
     else if (mn === 'ret') { if (!arg) flow = 'stop'; }
     else if (mn === 'reti' || mn === 'retn') flow = 'stop';
+  } else if (f8(cpu)) {
+    // the F8: pi calls, pop and pk return (pk: to the address in K), lr p0,q jumps to the address in Q
+    if (mn === 'jmp' || mn === 'br') { jumps = [target]; flow = 'stop'; }
+    else if (mn === 'pi' || /^b(p|c|z|m|nc|nz|no|r7|t|f)$/.test(mn)) jumps = [target];
+    else if (mn === 'pop' || mn === 'pk' || (mn === 'lr' && arg === 'p0,q')) flow = 'stop';
   } else if (/^(bcc|bcs|beq|bmi|bne|bpl|bvc|bvs|bbr\d|bbs\d|jsr|jsl|bsr|lb(cc|cs|eq|mi|ne|pl|vc|vs))$/.test(mn)) jumps = [target];
   else if (mn === 'jmp' || mn === 'jml') { if (!/^[([]/.test(arg)) jumps = [target]; flow = 'stop'; }
   else if (mn === 'bra' || mn === 'brl' || mn === 'lbra') { jumps = [target]; flow = 'stop'; }
@@ -180,7 +194,7 @@ export function classify(data, { base = 0, cpu = '6502', regions = [], entries =
   const starts = new Map();
   // a BASIC program at the start (a Commodore's): its lines, its SYS the entries; no code at the load address
   const p = machine ? platformOf(machine) : null, commodore = p?.family === 'commodore';
-  const basic = cpu !== 'z80' && cpu !== '65816' ? detectBasic(data, base, { dialect: commodore ? p.basic[0] ?? 'v2' : 'v2', any: commodore }) : null;
+  const basic = cpu !== 'z80' && cpu !== '65816' && cpu !== 'f8' ? detectBasic(data, base, { dialect: commodore ? p.basic[0] ?? 'v2' : 'v2', any: commodore }) : null;
   if (basic) for (let i = 0; i < basic.end; i++) types[i] ??= 'basic';
   const sys = (basic?.sys ?? []).filter(a => a >= base + (basic?.end ?? 0) && a < base + split);
   const found = [...new Set([...entries, ...sys, ...(!basic && !noBase ? [base] : [])])];
@@ -368,12 +382,12 @@ export function disassembleAll(data, opts = {}) {
       const write = WRITES.has(ins.mn) && !!ins.arg;
       let sym = null;
       l.text = ins.text.replace(/(#?)\$([0-9a-f]+)/gi, (m, hash, h) => {
-        if (hash || z80(cpu) && h.length < 4 || NO_SYMBOLS.has(ins.mn) || /,s/.test(ins.arg)) return m;
+        if (hash || (z80(cpu) || f8(cpu)) && h.length < 4 || NO_SYMBOLS.has(ins.mn) || /,s/.test(ins.arg)) return m;
         const v = parseInt(h, 16);
         if (h.length === 6) return (ins.mn === 'jsl' || ins.mn === 'jml') && !(v >> 16) && inside(v) ? expr(v) : m;
         if (h.length === 4) {
           if (inside(v)) return expr(v);
-          if (v < 0x100) return m;                          // an absolute address in the zero page: as it is
+          if (v < 0x100 && !f8(cpu)) return m;              // an absolute address in the zero page: as it is (the F8 has none: its BIOS is there)
           sym ??= symbol(v, !write, false);
           return sym && sym.addr === v ? sym.text : m;
         }
@@ -394,7 +408,7 @@ export function disassembleAll(data, opts = {}) {
         } else notes.push(sym.desc);
       }
       if (notes.length) l.comment = notes.join(' · ');
-      if (!z80(cpu)) track(regs, ins.mn, ins.arg, w816(cpu) ? 0xffff : 0xff);
+      if (!z80(cpu) && !f8(cpu)) track(regs, ins.mn, ins.arg, w816(cpu) ? 0xffff : 0xff);
       if (ins.flow === 'stop') regs = { a: null, x: null, y: null };
       continue;
     }

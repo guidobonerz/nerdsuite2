@@ -7,7 +7,7 @@ import { ATASCII_CODES } from '../public/js/basic/listing.js';
 const ascii = (s) => Array.from(s, (c) => c.charCodeAt(0));
 
 test('dialect metadata: output formats and keyword lists', () => {
-  for (const id of ['v2', 'v4', 'v35', 'v7', 'simons']) assert.equal(DIALECTS[id].output, 'prg');
+  for (const id of ['v2', 'v4', 'v35', 'v7', 'simons', 'tsb']) assert.equal(DIALECTS[id].output, 'prg');
   assert.equal(DIALECTS.atari.output, 'atascii-lst');
   assert.equal(DIALECTS.turbo.output, 'atascii-lst');
   assert.equal(DIALECTS.loco.output, 'cpc-ascii');

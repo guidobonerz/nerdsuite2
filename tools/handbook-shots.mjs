@@ -83,7 +83,9 @@ async function type(text) { await send('Input.insertText', { text }); await slee
 // the paths of this computer in what is shown, as those of anyone's (the user's name, the folder of the
 // settings of the server of the shots) - in the page only, for the shot
 const ANON = `const home = /[A-Z]:\\\\Users\\\\[^\\\\]+/g, hb = /[A-Z]:\\\\Users\\\\[^\\s]*?settings\\.json/g;
-  const fix = s => s.replace(hb, 'C:\\\\Users\\\\you\\\\.nerdsuite\\\\settings.json').replace(home, 'C:\\\\Users\\\\you');
+  const fwd = /[A-Z]:\\/Users\\/[^\\s]*?settings\\.json/g, fwdHome = /[A-Z]:\\/Users\\/[^\\/\\s]+/g;      // the same, written with /
+  const fix = s => s.replace(hb, 'C:\\\\Users\\\\you\\\\.nerdsuite\\\\settings.json').replace(home, 'C:\\\\Users\\\\you')
+    .replace(fwd, 'C:/Users/you/.nerdsuite/settings.json').replace(fwdHome, 'C:/Users/you');
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/Users/.test(n.data)) n.data = fix(n.data);
   for (const i of document.querySelectorAll('input')) { if (/Users/.test(i.value)) i.value = fix(i.value); if (/Users/.test(i.placeholder)) i.placeholder = fix(i.placeholder); }
@@ -133,27 +135,44 @@ step('start', async () => {
   await open(URL_);
 });
 
+// the wizard New project: its first step, the manufacturer and the machine (from the start screen)
+step('wizard', async () => {
+  if (!(await page(`return !!$('.start-screen__actions');`))) return;
+  await page(`byText('New project', '.start-screen__actions button').click(); await wait(800); return 1;`);
+  await shot('wizard-machine', `document.querySelector('.md-dialog')`);
+  await page(`byText('Cancel', '.md-dialog button').click(); await wait(500); return 1;`);
+});
+
 step('menu', async () => {
   await page(`$('#btn-menu').click(); await wait(500); return 1;`);
   await shot('menu', `document.querySelector('.md-menu')`, 16);
   await key('Escape');
 });
 
+// the groups of the settings page shown: all of them open (they are closed until they are asked for)
+const openGroups = () => page(`for (const b of $$('.ns-set__group-toggle')) if (b.getAttribute('aria-expanded') === 'false') { b.click(); await wait(200); } return 1;`);
+
 step('settings', async () => {
   await key(',', CTRL);
   await sleep(800);
+  await openGroups();
   await shot('settings-editor', `document.querySelector('.md-dialog')`);
   await page(`$$('.ns-set__group').find(g => /per platform/.test(g.textContent)).scrollIntoView(); await wait(300); return 1;`);
   await shot('settings-platforms', `document.querySelector('.md-dialog')`);
   await page(`byText('Colours', '.ns-set__navitem').click(); await wait(500); return 1;`);
+  await openGroups();
   await shot('settings-colours', `document.querySelector('.md-dialog')`);
   await page(`byText('Toolchains', '.ns-set__navitem').click(); await wait(500); return 1;`);
   if (!(await page(`return !!$('.ns-chain');`))) {
     await clickEl(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Add a toolchain')`);
     await page(`$$('.md-menu__item').find(b => /ACME › Exomizer/.test(b.textContent)).click(); await wait(1200); return 1;`);
   }
+  await openGroups();
   await shot('settings-toolchains', `document.querySelector('.md-dialog')`);
   await page(`byText('Assemblers and emulators', '.ns-set__navitem').click(); await wait(1500); return 1;`);
+  // the groups of the tools open: the emulators and the assemblers (the assemblers in view)
+  await page(`for (const b of $$('.ns-set__group-toggle')) if (/^(Assemblers|Emulators)/i.test(b.textContent.trim()) && b.getAttribute('aria-expanded') === 'false') { b.click(); await wait(300); }
+    $$('.ns-set__group-toggle').find(b => /^Emulators/i.test(b.textContent.trim()))?.scrollIntoView(); await wait(300); return 1;`);
   await shot('settings-tools', `document.querySelector('.md-dialog')`);
   await page(`const s = $('.ns-set__search input'); s.focus(); return 1;`);
   await type('basic');
@@ -268,7 +287,7 @@ const pickFile = re => page(`const s = $$('select').find(x => x.offsetParent && 
 const files = show => page(`const b = byText('Hide the files') ?? byText('Show the files'); if (!b) return 0;
   if ((b.dataset.tip === 'Hide the files') !== ${show}) b.click(); await wait(400); return 1;`);
 
-// a build of the example (the disassembler and the hex view show demo.prg): the project opened, main.asm built
+// a build of the example (the disassembler and the hex view show main.prg): the project opened, main.asm built
 async function ensureBuild() {
   if (await page(`return !!$('.start-screen__actions');`)) await page(`$$('.start-screen__actions button').at(-1).click(); await wait(3000); return 1;`);
   await view('code');
@@ -282,7 +301,7 @@ step('disasm', async () => {
   await ensureBuild();
   await view('disasm');
   await files(false);
-  await pickFile('/demo\\.prg/');
+  await pickFile('/main\\.prg/');
   // 8 bytes a row: room for the disassembly beside the bytes
   await page(`const s = $$('select').find(x => x.offsetParent && [...x.options].some(o => o.textContent === '8 bytes')); s.value = [...s.options].find(o => o.textContent === '8 bytes').value; s.dispatchEvent(new Event('change', { bubbles: true })); await wait(600); return 1;`);
   await shot('disasm-view');
@@ -301,7 +320,7 @@ step('hex', async () => {
   await ensureBuild();
   await view('hex');
   await files(false);
-  await pickFile('/demo\\.prg/');
+  await pickFile('/main\\.prg/');
   await shot('hex-view');
   await files(true);
 });
@@ -349,7 +368,7 @@ step('debug-live', async () => {
     ta.scrollTop = Math.max(0, n * lh - ta.clientHeight / 2); ta.dispatchEvent(new Event('scroll')); await wait(300); return 1;`);
   await shot('debug-code-here');
   await view('debug');
-  await page(`byText('Stop VICE')?.click(); await wait(1500); return 1;`);
+  await page(`$$('button').find(b => /^Stop (VICE|mimic)$/i.test(b.dataset.tip ?? b.textContent.trim()))?.click(); await wait(1500); return 1;`);
 });
 
 for (const s of steps) {

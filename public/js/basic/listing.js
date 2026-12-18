@@ -26,7 +26,7 @@ export const ATASCII_CODES = [
 const ATASCII_BY_NAME = new Map(ATASCII_CODES.filter((c) => c.code >= 0).map((c) => [c.name, c.code]));
 const ATASCII_BY_CODE = new Map(ATASCII_CODES.filter((c) => c.code >= 0).map((c) => [c.code, c.name]));
 
-const FORMATS = { 'atascii-lst': 'atari', 'cpc-ascii': 'cpc', 'trs80-ascii': 'cpc', 'bbc-ascii': 'cpc' };
+const FORMATS = { 'atascii-lst': 'atari', 'cpc-ascii': 'cpc', 'trs80-ascii': 'cpc', 'bbc-ascii': 'cpc', 'apple-ascii': 'cpc', 'msx-ascii': 'cpc', 'ti-ascii': 'cpc' };
 // the CPC listing; the other ASCII ones set def.listing
 const CPC = { eol: [0x0d, 0x0a], end: [0x1a], upper: 'keywords', remQuote: true, maxBytes: 255 };
 

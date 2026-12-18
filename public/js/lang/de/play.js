@@ -45,7 +45,6 @@ export default {
   '§1167': 'Figuren ({0})',
   '§1168': 'Skripte ({0})',
   '§1169': 'Protokoll ({0})',
-  '§1170': 'Filter',
   '§1173': 'Der Wert von {0}',
   '§1174': 'Nicht mehr beobachten',
   '§1175': 'Beobachten: oben im Panel',

@@ -1,9 +1,9 @@
-// songpreview.js - hears a song of the project outside the Sound view: the play buttons of the
+// songpreview.js - hears a song of the project outside the composer: the play buttons of the
 // storyboard (the steps 'Play music' and 'Play sound', the music and sounds of a place and of
 // the game). It plays like the game does - music from its start, a sound as the first voice
-// of its song, once - on the SID model and the player of the Sound view (sidworklet.js).
+// of its song, once - on the SID model and the player of the composer (sidworklet.js).
 
-import { readBinary } from './project.js';
+import { readBinary } from './host.js';
 
 let audio = null;                 // {ctx, post}, made with the first sound
 let playing = null;               // the key of the music that plays
@@ -74,4 +74,4 @@ export function holdSongs(on) {
   audio?.then(a => on ? a.ctx.suspend() : a.ctx.resume());
 }
 // a browser starts sound only after a click: the first one resumes what the game started before
-addEventListener('pointerdown', () => audio?.then(a => { if (!held && a.ctx.state === 'suspended') a.ctx.resume(); }));
+globalThis.addEventListener?.('pointerdown', () => audio?.then(a => { if (!held && a.ctx.state === 'suspended') a.ctx.resume(); }));

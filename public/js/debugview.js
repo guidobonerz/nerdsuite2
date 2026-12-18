@@ -8,6 +8,10 @@
 //   - the memory as hex and PETSCII, in every bank VICE has, editable
 //   - watches: labels or addresses as bytes, words or text, read whenever the CPU stops
 //   - the screen of the emulator (mimic: its raw stream, up to 50 frames a second), the log
+//   - BASIC (mimic, the machines whose interpreter it follows - vice.js: basicInfo): the program as the
+//     machine holds it with the line and the statement it is at, breakpoints on its lines, steps by line
+//     or statement, over a GOSUB and out of it, run to a line, the variables and arrays (editable), the
+//     GOSUB / FOR stack
 // The breakpoints of the sources (the gutter of the code view) are checkpoints at the addresses
 // of their lines; the ones made here are checkpoints of an address.
 
@@ -18,19 +22,41 @@ import { disassemble, parseAddress, hex2, hex4 as hex16, MACHINES, machineOf, re
 import { canDebug } from './platforms.js';
 
 // the registers shown first, the 16 bit ones, the flags and their register: the 6502 (VICE's names, mimic's
-// are made so), the Z80 of the CPC (mimic), the 68000 of the Amiga (mimic: 32 bit, the PC 24 bit)
+// are made so), the Z80 of the CPC (mimic), the 68000 of the Amiga and the Macintosh (mimic: 32 bit, the PC
+// 24 bit), the 6809 of the Vectrex, the 65816 of the SNES (a 24 bit PC: the bank in its high byte)
 const M68K_REGS = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'];
 const CPUS = {
   68000: { regs: ['pc', ...M68K_REGS], wide: [], flagReg: 'sr',
     flags: [['T', 0x8000], ['S', 0x2000], ['I2', 0x400], ['I1', 0x200], ['I0', 0x100], ['X', 0x10], ['N', 0x08], ['Z', 0x04], ['V', 0x02], ['C', 0x01]] },
   6502: { regs: ['pc', 'a', 'x', 'y', 'sp'], wide: ['pc'], flagReg: 'fl',
     flags: [['N', 0x80], ['V', 0x40], ['-', 0x20], ['B', 0x10], ['D', 0x08], ['I', 0x04], ['Z', 0x02], ['C', 0x01]] },
+  65816: { regs: ['pc', 'a', 'x', 'y', 'sp', 'd', 'dbr', 'pbr'], wide: ['pc', 'a', 'x', 'y', 'sp', 'd'], flagReg: 'fl',
+    flags: [['N', 0x80], ['V', 0x40], ['M', 0x20], ['X', 0x10], ['D', 0x08], ['I', 0x04], ['Z', 0x02], ['C', 0x01]] },
+  6809: { regs: ['pc', 'a', 'b', 'x', 'y', 'u', 'sp', 'dp'], wide: ['pc', 'x', 'y', 'u', 'sp'], flagReg: 'cc',
+    flags: [['E', 0x80], ['F', 0x40], ['H', 0x20], ['I', 0x10], ['N', 0x08], ['Z', 0x04], ['V', 0x02], ['C', 0x01]] },
   z80: { regs: ['pc', 'sp', 'a', 'b', 'c', 'd', 'e', 'h', 'l', 'ix', 'iy'], wide: ['pc', 'sp', 'ix', 'iy', "af'", "bc'", "de'", "hl'", 'wz'], flagReg: 'f',
     flags: [['S', 0x80], ['Z', 0x40], ['5', 0x20], ['H', 0x10], ['3', 0x08], ['P', 0x04], ['N', 0x02], ['C', 0x01]] },
+  // the 8080 of the IMSAI, the TMS9900 of the TI-99/4A (its registers are a workspace in the RAM, at WP), the
+  // 45GS02 of the MEGA65
+  8080: { regs: ['pc', 'sp', 'a', 'b', 'c', 'd', 'e', 'h', 'l'], wide: ['pc', 'sp'], flagReg: 'f',
+    flags: [['S', 0x80], ['Z', 0x40], ['AC', 0x10], ['P', 0x04], ['C', 0x01]] },
+  tms9900: { regs: ['pc', 'wp', ...Array.from({ length: 16 }, (_, k) => `r${k}`)], wide: ['pc', 'wp', ...Array.from({ length: 16 }, (_, k) => `r${k}`)], flagReg: 'st',
+    flags: [['L>', 0x8000], ['A>', 0x4000], ['EQ', 0x2000], ['C', 0x1000], ['OV', 0x0800], ['OP', 0x0400], ['X', 0x0200]] },
+  // the F8 of the Saba Videoplay / Channel F: PC0 is pc, PC1 the return address (it has no stack), DC0 and DC1 its
+  // data counters, IS the pointer into the scratchpad; H, K and Q are scratchpad registers 10 to 15 as words; W the flags
+  f8: { regs: ['pc', 'pc1', 'dc0', 'dc1', 'a', 'is', 'j', 'h', 'k', 'q'], wide: ['pc', 'pc1', 'dc0', 'dc1', 'h', 'k', 'q'], flagReg: 'w',
+    flags: [['I', 0x10], ['O', 0x08], ['Z', 0x04], ['C', 0x02], ['S', 0x01]] },
+  m65: { regs: ['pc', 'a', 'x', 'y', 'z', 'b', 'sp'], wide: ['pc', 'sp'], flagReg: 'fl',
+    flags: [['N', 0x80], ['V', 0x40], ['E', 0x20], ['B', 0x10], ['D', 0x08], ['I', 0x04], ['Z', 0x02], ['C', 0x01]] },
 };
+// the CPUs the IDE has no disassembler for: mimic's is asked
+const MIMIC_DISASM = new Set(['6809', '8080', 'tms9900', '68020', 'arm2']);
+// the names of the F8's scratchpad registers 9 to 15
+const F8_PAD = { 9: 'J', 10: 'HU', 11: 'HL', 12: 'KU', 13: 'KL', 14: 'QU', 15: 'QL' };
 const KEY = 'nerdsuite.debug';
 const MEM_ROWS = 16;
 const DIS_LINES = 28;
+const ARRAY_SHOWN = 64;              // the elements of a BASIC array the side panel shows
 
 // PETSCII bytes as the characters of the C64 font (C64 Pro Mono maps the screen codes to E0xx / EExx)
 const petsciiChar = b => {
@@ -46,10 +72,12 @@ export function createDebugView(el, bar, hooks = {}) {
     watches: [], watchValues: new Map(),
     screen: null, liveScreen: false,
     registers: null, stack: null, basicLine: null,
+    basic: null, arrays: new Map(), stepLevel: null,     // mimic's BASIC debugger: its view, the arrays opened, 'basic' | 'cpu' (null: by the build)
     busy: false,
   };
   try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* none */ }
   st.mem = null; st.dis = []; st.checkpoints = []; st.registers = null; st.screen = null;
+  st.basic = null; st.arrays = new Map(); st.stepLevel = null;
   const version = signal(0);
   const update = () => { version.value++; };
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ memStart: st.memStart, memBank: st.memBank, memText: st.memText, watches: st.watches, liveScreen: st.liveScreen, follow: st.follow })); } catch { /* none */ } };
@@ -60,11 +88,12 @@ export function createDebugView(el, bar, hooks = {}) {
   const machine = () => readSettings().machine;
   // the CPU of the settings when the machine has it (a project switched to the CPC keeps its 6510), else the machine's
   const cpu = () => { const m = machineOf(machine()), c = readSettings().cpu; return (c && m.cpus?.includes(c) ? c : m.cpu) || '6502'; };
-  const regSet = () => CPUS[cpu() === 'z80' ? 'z80' : m68k() ? 68000 : 6502];
-  // the 68000: 24 bit addresses (6 digits), big endian words
-  const m68k = () => cpu() === '68000';
-  const top = () => (m68k() ? 0xffffff : 0xffff);
-  const hex4 = n => hex16(n).padStart(m68k() ? 6 : 4, '0');
+  const regSet = () => CPUS[{ z80: 'z80', 6809: '6809', 65816: '65816', 68000: 68000, 68020: 68000, 8080: '8080', tms9900: 'tms9900', f8: 'f8', m65: 'm65', 4502: 'm65', '65ce02': 'm65' }[cpu()] ?? 6502];
+  // the 68000: 24 bit addresses (6 digits), big endian words; the 65816 too (the bank before the address)
+  const m68k = () => cpu() === '68000' || cpu() === '68020';
+  const wide24 = () => m68k() || cpu() === '65816';
+  const top = () => (wide24() ? 0xffffff : 0xffff);
+  const hex4 = n => hex16(n).padStart(wide24() ? 6 : 4, '0');
   const address = text => parseAddress(text, info(), top());
   const info = () => vice.debug();
   const running = () => vice.status.value.running;
@@ -83,15 +112,26 @@ export function createDebugView(el, bar, hooks = {}) {
       if (isStopped()) {
         st.registers = vice.stopped.value.registers ?? await vice.vice.get('registers');
         // the stack: page 1 above S of the 6502, the 16 bytes from SP of the Z80 and from A7 of the 68000
-        const sp = st.registers.sp ?? st.registers.a7 ?? 0xff, flat = cpu() === 'z80' || m68k();
+        const sp = st.registers.sp ?? st.registers.a7 ?? 0xff, flat = cpu() === 'z80' || cpu() === '8080' || m68k();
         const from = flat ? sp & top() : 0x100 + ((sp + 1) & 0xff);
-        const stack = await vice.readMemory(from, flat ? Math.min(top(), from + 15) : 0x1ff);
-        st.stack = { from, bytes: stack.slice(0, 16) };
+        if (cpu() === 'f8') {
+          // the F8 has no stack: the first 16 registers of its scratchpad (a memory space of mimic) in its place
+          if (!st.banks.length) st.banks = await vice.vice.get('banks').catch(() => []) ?? [];
+          const pad = st.banks.find(b => b.name === 'scratchpad');
+          st.stack = pad ? { from: 0, bytes: (await vice.readMemory(0, 15, pad.id)).slice(0, 16), label: 'Scratchpad', reg: true } : null;
+        } else {
+          const stack = await vice.readMemory(from, flat ? Math.min(top(), from + 15) : 0x1ff);
+          st.stack = { from, bytes: stack.slice(0, 16) };
+        }
         await disassembly();
         await readWatches();
-        // the BASIC line the interpreter is at (C64, C128, VIC-20: CURLIN $39/$3A)
-        const curlin = await vice.readMemory(0x39, 0x3a);
-        st.basicLine = curlin[1] !== 0xff && ['c64', 'vic20', 'c128'].includes(machine()) ? curlin[0] | curlin[1] << 8 : null;
+        // the BASIC line the interpreter is at (C64, C128, VIC-20: CURLIN $39/$3A) - mimic's BASIC debugger says it itself
+        st.basicLine = null;
+        if (!vice.basicInfo() && ['c64', 'vic20', 'c128'].includes(machine())) {
+          const curlin = await vice.readMemory(0x39, 0x3a);
+          st.basicLine = curlin[1] !== 0xff ? curlin[0] | curlin[1] << 8 : null;
+        }
+        await readBasic();
       }
       await readMemoryView();
       await readCheckpoints();
@@ -100,6 +140,21 @@ export function createDebugView(el, bar, hooks = {}) {
     syncStream();
     update();
   }
+
+  // mimic's BASIC debugger: the program, where it is, its variables, its stack, its breakpoints - and the
+  // arrays that are open
+  async function readBasic() {
+    if (!vice.basicInfo()) { st.basic = null; return; }
+    const b = await vice.vice.get('basic').catch(() => null);
+    st.basic = b && { info: b.info, lines: b.list?.lines ?? [], current: b.list?.current ?? {}, vars: b.vars?.vars ?? [], frames: b.stack?.frames ?? [], breaks: b.breaks ?? [] };
+    for (const name of [...st.arrays.keys()]) {
+      if (!st.basic?.vars.some(v => v.name === name && v.dims)) { st.arrays.delete(name); continue; }
+      st.arrays.set(name, (await vice.vice.get(`basic/array?name=${encodeURIComponent(name)}&count=${ARRAY_SHOWN}`).catch(() => null))?.values ?? []);
+    }
+  }
+  // the BASIC program runs (it is stopped in a line of it), and the steps are BASIC's: of a BASIC build, or chosen
+  const inBasic = () => !!vice.basicInfo() && vice.stopped.value?.basic?.mode === 'running';
+  const basicSteps = () => inBasic() && (st.stepLevel ?? (vice.basicBuild() ? 'basic' : 'cpu')) === 'basic';
 
   async function readCheckpoints() {
     st.checkpoints = (await vice.vice.get('checkpoints').catch(() => [])) ?? [];
@@ -122,6 +177,8 @@ export function createDebugView(el, bar, hooks = {}) {
       start = before.length ? before[Math.max(0, before.length - 6)] : pc;
       st.disStart = start;
     } else start = st.disStart;
+    // the 6809 of the Vectrex: mimic's disassembler (the IDE has none of its own for it)
+    if (MIMIC_DISASM.has(cpu())) { st.dis = (await vice.disassembleOn(start, DIS_LINES)).slice(0, DIS_LINES); return; }
     const bytes = await vice.readMemory(start, Math.min(top(), start + DIS_LINES * (m68k() ? 10 : 3) + 2));
     st.dis = disassemble(bytes, start, cpu()).slice(0, DIS_LINES);
   }
@@ -270,16 +327,51 @@ export function createDebugView(el, bar, hooks = {}) {
   async function start() {
     const p = machineOf(machine());
     if (!canDebug(p)) return snackbar(`${p.name} programs run in their emulator (Run, F5): the debugger works with VICE or mimic - the Commodore machines, the Atari 8-bit, the 2600, the CPC, the ZX81, the Amiga`, { error: true, timeout: 8000 });
-    await act(() => vice.ensureRunning(p), 'start the emulator');
+    // with the cartridge of the last build of this machine (Simons' BASIC, TSB), as Run starts it
+    const last = vice.lastBuild.value;
+    await act(() => vice.ensureRunning(p, { cartridge: last?.platform === p.id ? vice.cartridgeOf(last) : null }), 'start the emulator');
     await refresh();
   }
   const stop = () => act(() => vice.vice.post('stop'), `stop ${vice.debuggerName()}`).then(refresh);
   const cont = () => act(() => vice.vice.post('continue'), 'continue');
   const pause = () => act(async () => { const r = await vice.vice.post('pause'); vice.stopped.value = r; await refresh(); }, 'pause');
-  const stepped = r => { if (r) { vice.stopped.value = r; vice.here.value = (() => { const at = info().lineOf(r.pc); return at ? { file: at.file, line: at.line } : null; })(); } return refresh(); };
-  const stepInto = () => act(() => vice.vice.post('step', { count: 1, over: false }), 'step').then(stepped);
-  const stepOver = () => act(() => vice.vice.post('step', { count: 1, over: true }), 'step over').then(stepped);
-  const stepOut = () => act(() => vice.vice.post('return'), 'step out').then(stepped);
+  const stepped = r => { if (r) { vice.stopped.value = r; vice.here.value = vice.hereOf(r); } return refresh(); };
+  // a step of the BASIC program (mimic): a line (into a GOSUB), a statement, over a GOSUB, out of it. A program
+  // that does not come to the next line in time (an INPUT waits) runs on: the step ends when it does
+  const basicStep = kind => act(() => vice.vice.post('basic/step', { kind }), 'BASIC step').then(r => {
+    if (!r?.running) return stepped(r);
+    snackbar('The program runs on: the step ends at the next BASIC line it comes to (it may wait for a key or an INPUT)', { timeout: 6000 });
+    update();
+  });
+  const stepInto = () => (basicSteps() ? basicStep('line') : act(() => vice.vice.post('step', { count: 1, over: false }), 'step').then(stepped));
+  const stepOver = () => (basicSteps() ? basicStep('over') : act(() => vice.vice.post('step', { count: 1, over: true }), 'step over').then(stepped));
+  const stepOut = () => (basicSteps() ? basicStep('out') : act(() => vice.vice.post('return'), 'step out').then(stepped));
+  const runToLine = line => act(() => vice.vice.post('basic/runto', { line }), `run to line ${line}`);
+
+  // --- BASIC: breakpoints, variables ------------------------------------------------------------
+
+  // a breakpoint on a line of the program: the one of the source when the build knows the line, else mimic's alone
+  async function toggleBasicBreak(number) {
+    const src = vice.basicSourceOf(number), own = st.basic?.breaks.find(b => b.line === number && b.statement == null);
+    if (src && (!own || vice.isSourceBasicBreak(own.bp))) await act(() => vice.toggleBreakpoint(src.file, src.line), 'breakpoint');
+    else if (own) await act(() => vice.vice.del(`basic/breaks/${own.bp}`), 'breakpoint');
+    else await act(() => vice.vice.post('basic/breaks', { line: number }), 'breakpoint');
+    await readBasic();
+    update();
+  }
+  // a variable or an element of an array (index: in the order of its storage); a string keeps its length
+  async function setBasicVar(v, text, index) {
+    const value = v.type === 'string' ? text : Number(text);
+    if (v.type !== 'string' && (text.trim() === '' || Number.isNaN(value))) { snackbar(`'${text}' is no number`, { error: true }); update(); return; }
+    await act(() => vice.vice.post('basic/var', { name: v.name, value, ...(index != null ? { index } : {}) }), v.name);
+    await readBasic();
+    update();
+  }
+  async function toggleArray(name) {
+    if (st.arrays.has(name)) st.arrays.delete(name); else st.arrays.set(name, []);
+    await readBasic();
+    update();
+  }
   const reset = () => act(() => vice.vice.post('reset', { hard: false }), 'reset').then(refresh);
 
   async function setRegister(name, text) {
@@ -359,16 +451,20 @@ export function createDebugView(el, bar, hooks = {}) {
       h('span', { class: 'screen-bar__sep' }),
       iconButton('hammer', 'Build, load and run the main program with its breakpoints (F6)', () => hooks.debug?.()),
       stoppedAt ? iconButton('play', 'Continue (F5 / F8)', cont, '', { disabled: !s.running }) : iconButton('pause', 'Pause (F8)', pause, '', { disabled: !s.running }),
-      iconButton('step_into', 'Step into (F11)', stepInto, '', { disabled: !stoppedAt }),
-      iconButton('step_over', 'Step over (F10)', stepOver, '', { disabled: !stoppedAt }),
-      iconButton('step_out', 'Step out: run until RTS (Shift+F11)', stepOut, '', { disabled: !stoppedAt }),
+      iconButton('step_into', basicSteps() ? 'Step: the next BASIC line, into a GOSUB (F11)' : 'Step into (F11)', stepInto, '', { disabled: !stoppedAt }),
+      iconButton('step_over', basicSteps() ? 'Step over: the next BASIC line here, a GOSUB as one (F10)' : 'Step over (F10)', stepOver, '', { disabled: !stoppedAt }),
+      iconButton('step_out', basicSteps() ? 'Step out: until the subroutine has returned (Shift+F11)' : 'Step out: run until RTS (Shift+F11)', stepOut, '', { disabled: !stoppedAt || (basicSteps() && !stoppedAt.basic.depth) }),
+      // BASIC (mimic): a statement of the line, and whether the steps are BASIC's or the CPU's
+      basicSteps() && vice.basicInfo().granularity === 'statement' && iconButton('arrow_forward', 'Step a statement of the BASIC line (F7)', () => basicStep('statement')),
+      inBasic() && iconButton('list', basicSteps() ? 'The steps are BASIC lines - click for the instructions of the CPU (the interpreter)' : 'The steps are instructions of the CPU - click for BASIC lines',
+        () => { st.stepLevel = basicSteps() ? 'cpu' : 'basic'; update(); }, basicSteps() ? 'md-icon-button--selected' : ''),
       iconButton('restart_alt', 'Reset the machine', reset, '', { disabled: !s.running }),
       iconButton('refresh', 'Read the state again', refresh, '', { disabled: !s.running }),
       h('span', { class: 'screen-bar__sep' }),
       h('span', { class: `md-body-medium ns-state ${stoppedAt ? 'ns-state--stopped' : s.running ? 'ns-state--running' : ''}`, 'data-i18n': 'off' },
         !s.available ? `${vice.debuggerName()} not found - set its path in the Settings`
           : !s.running ? `${vice.debuggerName()} is not running`
-            : stoppedAt ? `Stopped at $${hex4(stoppedAt.pc ?? 0)}${label ? ` (${label})` : ''}${vice.here.value ? ` · ${vice.here.value.file}:${vice.here.value.line}` : ''}${st.basicLine != null ? ` · BASIC line ${st.basicLine}` : ''}`
+            : stoppedAt ? `Stopped at ${inBasic() && stoppedAt.basic.line != null ? `BASIC line ${stoppedAt.basic.line}${stoppedAt.basic.statement ? `, statement ${stoppedAt.basic.statement + 1}` : ''} · ` : ''}$${hex4(stoppedAt.pc ?? 0)}${label ? ` (${label})` : ''}${vice.here.value ? ` · ${vice.here.value.file}:${vice.here.value.line}` : ''}${st.basicLine != null ? ` · BASIC line ${st.basicLine}` : ''}`
               : `Running · ${machineOf(machine()).name}`),
       h('div', { class: 'app-bar__spacer' }));
   }
@@ -378,7 +474,7 @@ export function createDebugView(el, bar, hooks = {}) {
     if (!r) return h('div', { class: 'section__hint' }, running() ? 'Pause the CPU to see its registers.' : `Start ${vice.debuggerName()} first.`);
     const { regs, wide, flags, flagReg } = regSet(), fl = r[flagReg] ?? 0;
     const value = (n, v) => (m68k() ? hex16(v ?? 0).padStart(n === 'pc' ? 6 : n === 'sr' ? 4 : 8, '0')
-      : wide.includes(n) || v > 0xff ? hex16(v ?? 0) : hex2(v ?? 0));
+      : n === 'pc' && wide24() ? hex4(v ?? 0) : wide.includes(n) || v > 0xff ? hex16(v ?? 0) : hex2(v ?? 0));
     return h('div', { class: 'ns-regs' },
       h('div', { class: `ns-regs__row ${m68k() ? 'ns-regs__row--long' : ''}` }, regs.map(n => h('label', { class: 'ns-reg' }, h('span', { class: 'ns-reg__name' }, n.toUpperCase()),
         h('input', { class: 'ns-reg__value', value: value(n, r[n]), spellcheck: false, 'data-i18n': 'off',
@@ -386,8 +482,8 @@ export function createDebugView(el, bar, hooks = {}) {
       h('div', { class: 'ns-flags' }, flags.map(([f, bit]) => h('button', { type: 'button', class: `ns-flag ${fl & bit ? 'ns-flag--on' : ''}`, title: `${f}: click to toggle`, onclick: () => toggleFlag(bit) }, f))),
       // other registers the emulator reports (the 6510 port, raster line, cycles, the Z80's second set ...)
       h('div', { class: 'ns-regs__more', 'data-i18n': 'off' }, Object.entries(r).filter(([k]) => !regs.includes(k) && k !== flagReg).map(([k, v]) => h('span', {}, `${k} ${typeof v === 'number' ? value(k, v) : v}`))),
-      st.stack && h('div', { class: 'ns-stack', 'data-i18n': 'off' }, h('span', { class: 'ns-reg__name' }, 'Stack'),
-        [...st.stack.bytes].map((b, k) => h('span', { title: `$${hex4((st.stack.from + k) & top())}` }, hex2(b)))));
+      st.stack && h('div', { class: 'ns-stack', 'data-i18n': 'off' }, h('span', { class: 'ns-reg__name' }, st.stack.label ?? 'Stack'),
+        [...st.stack.bytes].map((b, k) => h('span', { title: st.stack.reg ? `r${k}${F8_PAD[k] ? ` (${F8_PAD[k]})` : ''}` : `$${hex4((st.stack.from + k) & top())}` }, hex2(b)))));
   }
 
   function disView() {
@@ -411,6 +507,58 @@ export function createDebugView(el, bar, hooks = {}) {
   }
   // an operand address with its label: lda $d020 -> lda $d020 (border)
   const labelled = text => text.replace(/\$([0-9a-f]{4,6})\b/i, (m, a) => { const l = info().label(parseInt(a, 16)); return l ? `${m} ‹${l}›` : m; });
+
+  // the BASIC program as the machine holds it: the line it is at with its statement marked, the breakpoints
+  function basicView() {
+    const b = st.basic, cur = inBasic() ? b.current : null;
+    const bps = new Map(b.breaks.filter(x => x.statement == null).map(x => [x.line, x]));
+    return h('div', { class: 'ns-dis ns-basic', 'data-i18n': 'off' }, b.lines.map(l => {
+      const here = cur?.line === l.line, src = vice.basicSourceOf(l.line), bp = bps.get(l.line);
+      // the statement the program is at: from its offset in the text to the next one's
+      const from = here ? l.statements?.[cur.statement] ?? 0 : 0, next = here ? l.statements?.[cur.statement + 1] ?? l.text.length : 0;
+      const to = next < l.text.length ? l.text.slice(0, next).replace(/\s*:\s*$/, '').length : next;      // not the colon before the next one
+      return h('div', { class: `ns-dis__row ns-basic__row ${here ? 'ns-dis__row--pc' : ''}`, ref: n => { if (n && here && n.dataset.at !== `${cur.line}:${cur.statement}`) { n.dataset.at = `${cur.line}:${cur.statement}`; n.scrollIntoView({ block: 'nearest' }); } } },
+        h('button', { type: 'button', class: `ns-dis__bp ${bp ? (bp.enabled ? 'ns-dis__bp--on' : 'ns-dis__bp--off') : ''}`, title: 'Breakpoint on or off', onclick: () => toggleBasicBreak(l.line) }),
+        h('button', { type: 'button', class: 'ns-dis__addr ns-basic__line', title: `${src ? `${src.file}:${src.line} - click: the line in the Code view. ` : ''}Right click: run to this line`,
+          onclick: () => src && hooks.showSource?.(src.file, src.line), oncontextmenu: e => { e.preventDefault(); runToLine(l.line); } }, l.line),
+        h('span', { class: 'ns-dis__text' }, here ? [l.text.slice(0, from), h('mark', { class: 'ns-basic__stmt' }, l.text.slice(from, to)), l.text.slice(to)] : l.text));
+    }));
+  }
+
+  // the variables of the program with their values (a change writes it), the arrays with their elements
+  function basicVarsView() {
+    const b = st.basic;
+    if (!b?.vars.length) return h('div', { class: 'section__hint' }, isStopped() ? 'The program has no variables yet.' : 'The variables of the BASIC program show while it is stopped.');
+    const input = (v, value, index) => h('input', { class: 'ns-cp__cond ns-basic__value', value: value ?? '', spellcheck: false, title: v.type === 'string' ? 'a text of the same length' : v.type === 'int' ? 'an integer' : 'a number',
+      onchange: e => setBasicVar(v, e.target.value, index) });
+    return h('div', { class: 'ns-watches', 'data-i18n': 'off' }, b.vars.map(v => {
+      if (!v.dims) return h('div', { class: 'ns-watch' }, h('span', { class: 'ns-watch__expr' }, v.name), h('span', { class: 'ns-watch__type' }, v.type), input(v, v.value));
+      const open = st.arrays.get(v.name), size = v.dims.reduce((a, n) => a * n, 1);
+      return [h('div', { class: 'ns-watch' },
+        h('button', { type: 'button', class: 'ns-cp__what', title: 'Show or hide its elements', onclick: () => toggleArray(v.name) }, `${v.name}(${v.dims.map(n => n - 1).join(',')})`),
+        h('span', { class: 'ns-watch__type' }, `${v.type} × ${size}`), icon(open ? 'expand_less' : 'expand_more')),
+      open && h('div', { class: 'ns-basic__array' }, open.map((x, k) => h('label', { class: 'ns-basic__element' }, h('span', { class: 'ns-watch__type' }, arrayIndex(v.dims, k)), input(v, x, k))),
+        size > open.length ? h('span', { class: 'ns-watch__type' }, `… the first ${open.length} of ${size}`) : null)];
+    }));
+  }
+  // the subscripts of an element in the order of the storage: the first one runs fastest (Commodore BASIC)
+  const arrayIndex = (dims, k) => dims.map(n => { const i = k % n; k = Math.floor(k / n); return i; }).join(',');
+
+  // the open GOSUBs and loops, the innermost first: GOSUB (an EXEC of Simons' BASIC and TSB too), FOR, and
+  // the loops without a counter (kind loop: DO of BASIC 3.5 and 7.0, REPEAT and LOOP of Simons' BASIC and
+  // TSB - these two keep their own stacks: their frames come after the ROM's, each kind innermost first)
+  function basicStackView() {
+    const frames = st.basic?.frames ?? [];
+    if (!frames.length) return h('div', { class: 'section__hint' }, 'No GOSUB or loop is open.');
+    const place = f => `line ${f.line}${f.statement ? `:${f.statement + 1}` : ''}`;
+    return h('div', { class: 'ns-watches', 'data-i18n': 'off' }, frames.map(f => {
+      const src = vice.basicSourceOf(f.line);
+      return h('div', { class: 'ns-watch' },
+        h('button', { type: 'button', class: 'ns-cp__what', onclick: () => src && hooks.showSource?.(src.file, src.line) },
+          f.kind === 'gosub' ? `GOSUB in ${place(f)}` : f.kind === 'loop' ? `${f.word ?? 'LOOP'} in ${place(f)}`
+            : f.kind === 'for' ? `FOR ${f.var} TO ${f.limit}${f.step !== 1 ? ` STEP ${f.step}` : ''} in ${place(f)}` : `${String(f.kind).toUpperCase()} in ${place(f)}`));
+    }));
+  }
 
   function memView() {
     const m = st.mem;
@@ -436,20 +584,30 @@ export function createDebugView(el, bar, hooks = {}) {
   function checkpointsView() {
     const own = st.checkpoints.filter(c => !vice.isSourceCheckpoint(c.id));
     const src = vice.allBreakpoints();
+    // the breakpoints of the BASIC program made in its listing here (those of the sources are above)
+    const basicOwn = (st.basic?.breaks ?? []).filter(b => !vice.isSourceBasicBreak(b.bp));
+    const basicLine = b => (/\.bas$/i.test(b.file) ? vice.basicLineOf(b.file, b.line) : null);
     const kind = c => (c.exec ? 'exec' : c.load && c.store ? 'r/w' : c.store ? 'write' : 'read');
     return h('div', { class: 'ns-cps' },
       src.map(b => h('div', { class: 'ns-cp' },
         h('input', { type: 'checkbox', checked: b.enabled, title: 'enabled', onchange: e => vice.updateBreakpoint(b.file, b.line, { enabled: e.target.checked }).then(refresh) }),
         h('button', { type: 'button', class: 'ns-cp__what', onclick: () => hooks.showSource?.(b.file, b.line) }, `${b.file}:${b.line}`),
-        h('input', { class: 'ns-cp__cond', value: b.condition ?? '', placeholder: 'condition', spellcheck: false, 'data-i18n': 'off',
-          onchange: e => vice.updateBreakpoint(b.file, b.line, { condition: e.target.value.trim() }) }),
+        // a line of a BASIC source: its line number in the program (no condition)
+        /\.bas$/i.test(b.file) ? h('span', { class: 'ns-cp__hits', 'data-i18n': 'off' }, basicLine(b) != null ? `BASIC ${basicLine(b)}` : 'BASIC')
+          : h('input', { class: 'ns-cp__cond', value: b.condition ?? '', placeholder: 'condition', spellcheck: false, 'data-i18n': 'off',
+            onchange: e => vice.updateBreakpoint(b.file, b.line, { condition: e.target.value.trim() }) }),
         iconButton('delete', 'Remove', () => vice.removeBreakpoint(b.file, b.line).then(refresh)))),
+      basicOwn.map(b => h('div', { class: 'ns-cp' },
+        h('input', { type: 'checkbox', checked: b.enabled, title: 'enabled', onchange: e => act(() => vice.vice.post(`basic/breaks/${b.bp}`, { enabled: e.target.checked }), 'breakpoint').then(refresh) }),
+        h('span', { class: 'ns-cp__what', 'data-i18n': 'off' }, `BASIC line ${b.line}${b.statement != null ? `:${b.statement + 1}` : ''}`),
+        h('span', { class: 'ns-cp__hits', title: 'hits' }, `${b.hits ?? 0}×`),
+        iconButton('delete', 'Remove', () => act(() => vice.vice.del(`basic/breaks/${b.bp}`), 'breakpoint').then(refresh)))),
       own.map(c => h('div', { class: 'ns-cp' },
         h('input', { type: 'checkbox', checked: c.enabled, title: 'enabled', onchange: e => act(() => vice.vice.post(`checkpoints/${c.id}`, { enabled: e.target.checked }), 'checkpoint').then(refresh) }),
         h('span', { class: 'ns-cp__what', 'data-i18n': 'off' }, `${kind(c)} $${hex4(c.start)}${c.end !== c.start ? '-$' + hex4(c.end) : ''}${info().label(c.start) ? ' ' + info().label(c.start) : ''}`),
         h('span', { class: 'ns-cp__hits', title: 'hits' }, `${c.hits ?? 0}×${c.temporary ? ' once' : ''}${c.condition ? ' if ' + c.condition : ''}`),
         iconButton('delete', 'Remove', () => act(() => vice.vice.del(`checkpoints/${c.id}`), 'checkpoint').then(refresh)))),
-      !src.length && !own.length ? h('div', { class: 'section__hint' }, 'Click a line number of an assembler source, or add a breakpoint or watchpoint here.') : '');
+      !src.length && !own.length && !basicOwn.length ? h('div', { class: 'section__hint' }, 'Click a line number of an assembler or BASIC source, or add a breakpoint or watchpoint here.') : '');
   }
 
   function watchesView() {
@@ -479,8 +637,14 @@ export function createDebugView(el, bar, hooks = {}) {
 
   function bodyView() {
     version.value; vice.status.value; vice.stopped.value; vice.log.value; vice.bpVersion.value;    // eslint-disable-line no-unused-expressions
+    // the BASIC program beside the disassembly: mimic follows the interpreter, and the machine holds a program
+    const basic = vice.basicInfo() && st.basic?.lines.length ? st.basic : null;
     return h('div', { class: 'screen-body' },
-      h('div', { class: 'screen-main ns-debug-main' },
+      h('div', { class: `screen-main ns-debug-main ${basic ? 'ns-debug-main--basic' : ''}` },
+        basic && h('div', { class: 'ns-panel ns-panel--basic' }, h('div', { class: 'ns-panel__head' }, icon('list'), 'BASIC',
+          h('span', { class: 'md-body-small', 'data-i18n': 'off' }, basic.info?.dialect ?? ''),
+          h('div', { class: 'app-bar__spacer' }),
+          h('span', { class: 'md-body-small' }, !isStopped() ? 'as of the last stop' : basic.current.mode === 'running' ? '' : basic.current.mode === 'direct' ? 'direct mode: the program does not run' : 'BASIC is not active')), basicView()),
         h('div', { class: 'ns-panel ns-panel--dis' }, h('div', { class: 'ns-panel__head' }, icon('cpu'), 'Disassembly',
           h('div', { class: 'app-bar__spacer' }),
           checkbox('Follow the PC', st.follow, v => { st.follow = v; persist(); if (v && isStopped()) refresh(); })), disView()),
@@ -489,6 +653,8 @@ export function createDebugView(el, bar, hooks = {}) {
       sidePanel('Debugger', [
         section('Registers', registersView()),
         section('Breakpoints and watchpoints', checkpointsView(), iconButton('add', 'New breakpoint or watchpoint', () => addCheckpoint()), 'debug'),
+        vice.basicInfo() && st.basic ? section('BASIC variables', basicVarsView(), null, 'debug') : null,
+        vice.basicInfo() && st.basic ? section('BASIC stack', basicStackView(), null, 'debug') : null,
         section('Watches', watchesView(), iconButton('add', 'New watch', addWatch), 'debug'),
         section('Screen', h('div', { class: 'ns-screen-wrap' }, st.screen ? h('div', { ref: n => { if (n && screenCanvas.parentNode !== n) n.replaceChildren(screenCanvas); } }) : h('div', { class: 'section__hint' }, 'The screen of the emulator shows when the CPU stops.'),
           stream.paused && stream.beam && isStopped() ? h('div', { class: 'section__hint' }, `Frame ${stream.beam.frame}, stopped at line ${stream.beam.line}, cycle ${stream.beam.cycle} - the picture up to there`) : null,
@@ -505,7 +671,7 @@ export function createDebugView(el, bar, hooks = {}) {
   vice.onEvent(type => {
     if (type === 'stopped') { st.disStart = null; refresh(); }
     if (type === 'resumed' || type === 'exit' || type === 'status') update();
-    if (type === 'exit') { st.registers = null; st.dis = []; st.mem = null; stream.fails = 0; stream.unsupported = false; stream.paused = false; stream.beam = null; }
+    if (type === 'exit') { st.registers = null; st.dis = []; st.mem = null; st.basic = null; st.arrays = new Map(); st.stepLevel = null; stream.fails = 0; stream.unsupported = false; stream.paused = false; stream.beam = null; }
     if (type === 'resumed' || type === 'exit' || type === 'status') syncStream();
   });
 
@@ -514,6 +680,7 @@ export function createDebugView(el, bar, hooks = {}) {
     const stoppedNow = isStopped();
     if (e.key === 'F8' || (e.key === 'F5' && stoppedNow && !e.ctrlKey)) { e.preventDefault(); stoppedNow ? cont() : pause(); return true; }
     if (e.key === 'F10' && stoppedNow) { e.preventDefault(); stepOver(); return true; }
+    if (e.key === 'F7' && stoppedNow && basicSteps()) { e.preventDefault(); basicStep('statement'); return true; }
     if (e.key === 'F11' && stoppedNow) { e.preventDefault(); if (e.shiftKey) stepOut(); else stepInto(); return true; }
     return false;
   }

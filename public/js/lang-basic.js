@@ -7,11 +7,11 @@
 import { DIALECTS } from './basic/dialects.js';
 import * as petscii from './basic/petscii.js';
 import { ATASCII_CODES } from './basic/listing.js';
-import { asciiToPetscii, parseControlCode, charOut, PETSCII_BYTE } from './basic/basic.js';
+import { asciiToPetscii, parseControlCode, charOut, PETSCII_BYTE, isC64Studio, fromC64Studio } from './basic/basic.js';
 import { h, signal } from './pui.js';
 
 // the Commodore dialects are written in lower case (petcat); Atari BASIC and Locomotive BASIC in capitals
-const COMMODORE = new Set(['v2', 'v4', 'v35', 'v7', 'v65', 'simons']);
+const COMMODORE = new Set(['v2', 'v4', 'v35', 'v7', 'v65', 'simons', 'tsb']);
 export const keywordCase = (dialect, name) => (COMMODORE.has(dialect) ? name.toLowerCase() : name.toUpperCase());
 export const isCommodore = dialect => COMMODORE.has(dialect);
 import { spans, filterItems, setCustomGlyphs } from './codeeditor.js';
@@ -166,8 +166,10 @@ function stringParts(line) {
   return out;
 }
 
-// the {codes} in the strings of a source as the editor's characters
+// the {codes} in the strings of a source as the editor's characters (a file of C64Studio is read as
+// petcat's first: it is saved as such)
 export function toEditorText(text, dialect = 'v2') {
+  if (isC64Studio(text)) text = fromC64Studio(text, dialect);
   if (!COMMODORE.has(dialect) || !text.includes('{')) return text;
   return text.split('\n').map(line => stringParts(line).map(([part, str]) => {
     if (!str || !part.includes('{')) return part;
@@ -186,10 +188,12 @@ export function toEditorText(text, dialect = 'v2') {
 export const toSourceText = (text, dialect = 'v2') =>
   text.replace(/[-]/g, ch => { const c = ch.charCodeAt(0) - PETSCII_BYTE; return c === 0x22 ? '{$22}' : charOut(c, dialect); });
 
-// a pasted text at an offset: its {codes} as characters, also when it is put into a string
+// a pasted text at an offset: its {codes} as characters, also when it is put into a string; the letters
+// as capitals, as a listing of the machine looks (the editor's characters of the {codes} are not letters)
 export function pasteText(text, at, pasted, dialect = 'v2') {
-  if (!inString(text, at)) return toEditorText(pasted, dialect);
-  return toEditorText('"' + pasted, dialect).slice(1);
+  const up = s => s.replace(/[a-z]+/g, m => m.toUpperCase());
+  if (!inString(text, at)) return up(toEditorText(pasted, dialect));
+  return up(toEditorText('"' + pasted, dialect).slice(1));
 }
 
 const JUMPS = /\b(goto|go\s*to|gosub|then|run|list|restore|trap|resume|renumber|collision|else)\s*([\d\s,]*)$/i;
@@ -210,7 +214,7 @@ export function lineTokens(line, dialect = 'v2', { labels = null } = {}) {
   let data = false;
   while (k < line.length) {
     const ch = line[k];
-    if (ch === "'" && (dialect === 'loco' || dialect === 'trs80')) { push('tok-comment', line.slice(k)); break; }   // Locomotive, Level II: ' is REM
+    if (ch === "'" && (dialect === 'loco' || dialect === 'trs80' || dialect === 'msx')) { push('tok-comment', line.slice(k)); break; }   // Locomotive, Level II: ' is REM
     if (ch === '"') {
       const end = line.indexOf('"', k + 1);
       const str = end < 0 ? line.slice(k) : line.slice(k, end + 1);

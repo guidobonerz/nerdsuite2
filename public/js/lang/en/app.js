@@ -85,8 +85,6 @@ export default {
   '§0201': 'Script error: {0}',
   '§0202': 'Script applied to the storyboard',
   '§0203': 'No problems found',
-  '§0204': 'Discard changes?',
-  '§0205': 'Discard',
   '§0206': 'Cannot parse {0}: {1}',
   '§0208': 'file already exists',
   '§0211': 'Save failed: {0}',

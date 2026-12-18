@@ -58,6 +58,7 @@
 
 import { CLOCK } from './sid.js';
 import { withTag, readTag } from './filetag.js';
+import { failure } from './messages.js';
 
 export const VOICES = 3;
 export const NOTE_OFF = 0xff;
@@ -67,11 +68,11 @@ export const MAX_VOICES = 24;             // of a song in the editor: eight SIDs
 export const MAX_INSTRUMENTS = 15, MAX_PATTERNS = 64, MAX_ORDERS = 128;
 export const ROW_CHOICES = [16, 32, 48, 64];
 export const WAVES = [
-  { value: 0x10, label: '§0027' }, { value: 0x20, label: '§0028' },
-  { value: 0x40, label: '§0029' }, { value: 0x80, label: '§0030' },
+  { value: 0x10, label: '§composer:0001' }, { value: 0x20, label: '§composer:0002' },
+  { value: 0x40, label: '§composer:0003' }, { value: 0x80, label: '§composer:0004' },
 ];
 export const FILTERS = [
-  { value: 0, label: '§0031' }, { value: 1, label: '§0032' }, { value: 2, label: '§1110' }, { value: 4, label: '§0033' },
+  { value: 0, label: '§composer:0005' }, { value: 1, label: '§composer:0006' }, { value: 2, label: '§composer:0140' }, { value: 4, label: '§composer:0007' },
 ];
 // the commands of a cell. A slide and a glide go on until the next note or slide of the voice
 // (a slide of 00 ends it); an arpeggio wins over them
@@ -79,19 +80,19 @@ export const CMD_UP = 1, CMD_DOWN = 2, CMD_GLIDE = 3, CMD_ARP = 4, CMD_CUTOFF = 
 // the commands of the speed table: the value is a row of it (a 16 bit speed, a vibrato)
 export const CMD_UP_T = 10, CMD_DOWN_T = 11, CMD_GLIDE_T = 12, CMD_VIB_T = 13;
 export const COMMANDS = [
-  { value: CMD_UP, label: '§0034', tip: '§0035' },
-  { value: CMD_DOWN, label: '§0036', tip: '§0037' },
-  { value: CMD_GLIDE, label: '§0038', tip: '§0039' },
-  { value: CMD_ARP, label: 'Arpeggio', tip: '§0040' },
-  { value: CMD_CUTOFF, label: '§0041', tip: '§0042' },
-  { value: CMD_PULSE, label: '§0367', tip: '§0043' },
-  { value: CMD_VOLUME, label: '§0044', tip: '§0045' },
-  { value: CMD_TEMPO, label: '§1106', tip: '§0046' },
-  { value: CMD_BREAK, label: '§0047', tip: '§0048' },
-  { value: CMD_UP_T, label: '§1300', tip: '§1301' },
-  { value: CMD_DOWN_T, label: '§1302', tip: '§1303' },
-  { value: CMD_GLIDE_T, label: '§1304', tip: '§1305' },
-  { value: CMD_VIB_T, label: '§1306', tip: '§1307' },
+  { value: CMD_UP, label: '§composer:0008', tip: '§composer:0009' },
+  { value: CMD_DOWN, label: '§composer:0010', tip: '§composer:0011' },
+  { value: CMD_GLIDE, label: '§composer:0012', tip: '§composer:0013' },
+  { value: CMD_ARP, label: '§composer:0317', tip: '§composer:0014' },
+  { value: CMD_CUTOFF, label: '§composer:0015', tip: '§composer:0016' },
+  { value: CMD_PULSE, label: '§composer:0089', tip: '§composer:0017' },
+  { value: CMD_VOLUME, label: '§composer:0018', tip: '§composer:0019' },
+  { value: CMD_TEMPO, label: '§composer:0139', tip: '§composer:0020' },
+  { value: CMD_BREAK, label: '§composer:0021', tip: '§composer:0022' },
+  { value: CMD_UP_T, label: '§composer:0149', tip: '§composer:0150' },
+  { value: CMD_DOWN_T, label: '§composer:0151', tip: '§composer:0152' },
+  { value: CMD_GLIDE_T, label: '§composer:0153', tip: '§composer:0154' },
+  { value: CMD_VIB_T, label: '§composer:0155', tip: '§composer:0156' },
 ];
 // the four tables of a song, in the order of the file; a table holds MAX_TABLE_ROWS rows at most
 export const TABLES = ['wave', 'pulse', 'filter', 'speed'];
@@ -116,24 +117,24 @@ export const newInstrument = (name = 'instrument', o = {}) =>
 // instrument with a filter sets it for every voice it sends through it
 const TRI = 0x10, SAW = 0x20, PULSE = 0x40, NOISE = 0x80;
 export const PRESETS = [
-  { group: '§0357', instruments: [
+  { group: '§composer:0079', instruments: [
     newInstrument('pwm lead', { wave: PULSE, a: 0, d: 9, s: 10, r: 8, pulse: 0x400, pwm: 40, vibDepth: 3, vibSpeed: 5 }),
     newInstrument('saw lead', { wave: SAW, a: 0, d: 8, s: 11, r: 8, vibDepth: 2, vibSpeed: 5, filter: 1, cutoff: 180, res: 6 }),
     newInstrument('chip square', { wave: PULSE, a: 0, d: 0, s: 15, r: 4, pulse: 0x800 }),
     newInstrument('flute', { wave: TRI, a: 3, d: 8, s: 12, r: 8, vibDepth: 2, vibSpeed: 4 }),
   ] },
-  { group: '§0358', instruments: [
+  { group: '§composer:0080', instruments: [
     newInstrument('fat bass', { wave: PULSE, a: 0, d: 9, s: 8, r: 6, pulse: 0x300, pwm: 16, filter: 1, cutoff: 60, res: 10 }),
     newInstrument('acid bass', { wave: SAW, a: 0, d: 6, s: 4, r: 4, filter: 1, cutoff: 160, res: 12, sweep: -4 }),
     newInstrument('sub bass', { wave: TRI, a: 0, d: 10, s: 10, r: 6 }),
     newInstrument('pluck bass', { wave: PULSE, a: 0, d: 6, s: 0, r: 6, pulse: 0x800 }),
   ] },
-  { group: '§0359', instruments: [
+  { group: '§composer:0081', instruments: [
     newInstrument('major arp', { wave: PULSE, a: 0, d: 9, s: 10, r: 8, pulse: 0x600, pwm: 20, arp1: 4, arp2: 7 }),
     newInstrument('minor arp', { wave: PULSE, a: 0, d: 9, s: 10, r: 8, pulse: 0x600, pwm: 20, arp1: 3, arp2: 7 }),
     newInstrument('power chord', { wave: SAW, a: 0, d: 9, s: 10, r: 8, arp1: 7, arp2: 12 }),
   ] },
-  { group: '§0360', instruments: [
+  { group: '§composer:0082', instruments: [
     newInstrument('string pad', { wave: SAW, a: 8, d: 10, s: 12, r: 11, vibDepth: 2, vibSpeed: 3, filter: 1, cutoff: 120, res: 4 }),
     newInstrument('choir pad', { wave: PULSE, a: 9, d: 10, s: 12, r: 11, pulse: 0x800, pwm: 8, vibDepth: 1, vibSpeed: 3 }),
     newInstrument('sweep pad', { wave: PULSE, a: 6, d: 10, s: 12, r: 10, pulse: 0x500, pwm: 12, filter: 1, cutoff: 20, res: 8, sweep: 1 }),
@@ -142,14 +143,14 @@ export const PRESETS = [
     newInstrument('bell', { wave: TRI, a: 0, d: 11, s: 0, r: 11, vibDepth: 1, vibSpeed: 6 }),
     newInstrument('marimba', { wave: TRI, a: 0, d: 6, s: 0, r: 6 }),
   ] },
-  { group: '§0361', instruments: [
+  { group: '§composer:0083', instruments: [
     newInstrument('kick', { wave: TRI, a: 0, d: 5, s: 0, r: 5, filter: 1, cutoff: 60, res: 4, sweep: -8 }),
     newInstrument('snare', { wave: NOISE, a: 0, d: 6, s: 0, r: 6, filter: 2, cutoff: 140, res: 4 }),
     newInstrument('tom', { wave: TRI, a: 0, d: 7, s: 0, r: 7, filter: 1, cutoff: 90, sweep: -3 }),
     newInstrument('closed hat', { wave: NOISE, a: 0, d: 2, s: 0, r: 2, filter: 4, cutoff: 200 }),
     newInstrument('open hat', { wave: NOISE, a: 0, d: 7, s: 0, r: 7, filter: 4, cutoff: 200 }),
   ] },
-  { group: '§0362', instruments: [
+  { group: '§composer:0084', instruments: [
     newInstrument('zap', { wave: PULSE, a: 0, d: 7, s: 0, r: 6, pulse: 0x200, filter: 2, cutoff: 255, res: 15, sweep: -12 }),
     newInstrument('laser', { wave: SAW, a: 0, d: 6, s: 0, r: 5, arp1: 12, arp2: 7, filter: 1, cutoff: 255, res: 10, sweep: -20 }),
     newInstrument('shot', { wave: NOISE, a: 0, d: 5, s: 0, r: 5, filter: 1, cutoff: 255, res: 6, sweep: -24 }),
@@ -161,7 +162,7 @@ export const PRESETS = [
     newInstrument('alarm', { wave: PULSE, a: 0, d: 0, s: 15, r: 3, pulse: 0x800, arp1: 3 }),
     newInstrument('ufo', { wave: PULSE, a: 2, d: 0, s: 15, r: 8, pulse: 0x400, pwm: 80, vibDepth: 15, vibSpeed: 15 }),
   ] },
-  { group: '§0363', instruments: [
+  { group: '§composer:0085', instruments: [
     newInstrument('wind', { wave: NOISE, a: 10, d: 10, s: 10, r: 11, filter: 2, cutoff: 60, res: 12, sweep: 1 }),
     newInstrument('thunder', { wave: NOISE, a: 2, d: 13, s: 0, r: 13, filter: 1, cutoff: 50, res: 12, sweep: -1 }),
     newInstrument('surf', { wave: NOISE, a: 11, d: 11, s: 6, r: 12, filter: 1, cutoff: 30, res: 6, sweep: 1 }),
@@ -277,14 +278,14 @@ function songBytes(song) {
 
 export function decode(bytes) {
   bytes = readTag(bytes).data;
-  if (bytes.length < HEADER || String.fromCharCode(...bytes.subarray(0, 4)) !== MAGIC) throw new Error('not a song of the sound editor');
+  if (bytes.length < HEADER || String.fromCharCode(...bytes.subarray(0, 4)) !== MAGIC) throw failure('§composer:0270');
   const version = bytes[4];
-  if (version < 1 || version > VERSION) throw new Error(`song version ${version} is not known`);
+  if (version < 1 || version > VERSION) throw failure('§composer:0271', version);
   const [tempo, rows, ni, np, no, loop] = bytes.subarray(5, 11);
   const voices = version > 2 ? bytes[11] : VOICES;
-  if (voices < VOICES || voices > MAX_VOICES) throw new Error(`a song of ${voices} voices`);
+  if (voices < VOICES || voices > MAX_VOICES) throw failure('§composer:0278', voices);
   const cell = version === 1 ? 2 : CELL, insBytes = version === 1 ? 8 : version > 3 ? INS_BYTES_4 : INS_BYTES, size = rows * voices * cell;
-  if (!rows || !np || !no || bytes.length < HEADER + no + ni * insBytes + np * size) throw new Error('the song file is cut short');
+  if (!rows || !np || !no || bytes.length < HEADER + no + ni * insBytes + np * size) throw failure('§composer:0272');
   let o = HEADER;
   const orders = [...bytes.subarray(o, o + no)].map(p => Math.min(p, np - 1)); o += no;
   const instruments = [];
@@ -315,11 +316,11 @@ export function decode(bytes) {
   if (version > 2) { game = o + 3 <= bytes.length ? [...new Set([...bytes.subarray(o, o + 3)].filter(v => v < voices))] : []; o += 3; }
   const tables = newTables();
   if (version > 3) {
-    if (o + 4 > bytes.length) throw new Error('the song file is cut short');
+    if (o + 4 > bytes.length) throw failure('§composer:0272');
     const counts = [...bytes.subarray(o, o + 4)];
     o += 4;
     TABLES.forEach((k, n) => {
-      if (o + counts[n] * 2 > bytes.length) throw new Error('the song file is cut short');
+      if (o + counts[n] * 2 > bytes.length) throw failure('§composer:0272');
       for (let r = 0; r < counts[n]; r++, o += 2) tables[k].push([bytes[o], bytes[o + 1]]);
     });
   }

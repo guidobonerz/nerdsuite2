@@ -37,7 +37,6 @@ export default {
   '§1167': 'Actors ({0})',
   '§1168': 'Scripts ({0})',
   '§1169': 'Log ({0})',
-  '§1170': 'Filter',
   '§1173': 'The value of {0}',
   '§1174': 'Take it from the watch list',
   '§1175': 'Watch it: at the top of the panel',

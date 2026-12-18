@@ -5,6 +5,7 @@ import { DIALECTS } from './dialects.js';
 import { lookupControlCode, controlCodeName } from './petscii.js';
 import { tokenizeListing, detokenizeListing } from './listing.js';
 import { tokenizeZx81, detokenizeZx81 } from '../zx81.js';
+import { tokenizeSpectrum, detokenizeSpectrum } from '../spectrum.js';
 
 export { DIALECTS };
 
@@ -177,9 +178,33 @@ function tokenizeLine(text, prep) {
  * @returns {{ok:boolean, errors:{line:number,msg:string}[], prg:Uint8Array, start:number,
  *            lines:{src:number, number:number, addr:number}[]}}
  */
+// --- a file of C64Studio: a header line, CRLF, capitals that mean the plain letters, and the characters
+// of the strings that have no character of their own as U+EE00 + their screen code, as the C64 shows
+// them in the quote mode (a control code reversed: $13 HOME as the reversed S, $93 CLR as the reversed
+// heart). nerdsuite's files are petcat's: lower case letters, the capitals shifted, {codes}.
+export const isC64Studio = text => /^#C64Studio\.MetaData/.test(String(text ?? ''));
+export function fromC64Studio(text, dialect = 'v2') {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  if (isC64Studio(text)) lines.shift();
+  return lines.map(line => line.toLowerCase().replace(/[-]/g, ch => {
+    const sc = ch.charCodeAt(0) - PETSCII_BYTE;
+    const c = sc < 0x20 ? sc + 0x40 : sc < 0x40 ? sc : sc < 0x60 ? sc + 0x80 : sc < 0x80 ? sc + 0x40
+      : sc < 0xa0 ? sc - 0x80 : sc < 0xc0 ? sc - 0x80 : sc < 0xe0 ? sc - 0x40 : sc;
+    return c === 0x22 ? '{$22}' : c === 0xde ? '~' : charOut(c, dialect);   // the pi: the token outside strings
+  })).join('\n');
+}
+
 // srcLines: the line of the source each line of text came from (the preprocessor: @embed makes many of one)
-export function tokenize(text, { dialect = 'v2', start, machine, srcLines } = {}) {
+export function tokenize(text, { dialect = 'v2', start, machine, srcLines, name } = {}) {
+  if (isC64Studio(text)) text = fromC64Studio(text, dialect);
   const def = DIALECTS[dialect];
+  if (def?.output === 'spectrum-tap') {
+    // a .tap file (spectrum.js): the program under its name, run from its first line
+    const r = tokenizeSpectrum(text, name ?? 'program');
+    const src = n => srcLines?.[n - 1] ?? n;
+    return { ...r, prg: null, listing: r.bytes, format: def.output, start: 0x5ccb,
+      errors: r.errors.map(e => ({ ...e, line: src(e.line) })), lines: r.lines.map(l => ({ ...l, src: src(l.src) })) };
+  }
   if (def?.output === 'zx81-p') {
     // a .p file (zx81.js); the lines and errors in the lines of the source
     const r = tokenizeZx81(text);
@@ -345,7 +370,7 @@ function renderPieces(b, prep) {
       i++;
       continue;
     }
-    if (code && c === 0x64 && prep.id === 'simons') {
+    if (code && c === 0x64 && prep.twoByte.has(0x64)) {   // Simons' BASIC, TSB
       const n = b[i + 1];
       if (n !== undefined && n < 0x80) {
         emit(i, 2, prep.twoByte.get(0x64).get(n) ?? hex(0x64) + hex(n));
@@ -385,6 +410,7 @@ function renderPieces(b, prep) {
 export function detokenize(prg, { dialect = 'v2' } = {}) {
   const def = DIALECTS[dialect];
   if (def?.output === 'zx81-p') return detokenizeZx81(prg instanceof Uint8Array ? prg : Uint8Array.from(prg));
+  if (def?.output === 'spectrum-tap') return detokenizeSpectrum(prg instanceof Uint8Array ? prg : Uint8Array.from(prg));
   if (def && def.output !== 'prg') return detokenizeListing(prg instanceof Uint8Array ? prg : Uint8Array.from(prg), def);
   const prep = getDialect(dialect);
   const data = prg instanceof Uint8Array ? prg : Uint8Array.from(prg);

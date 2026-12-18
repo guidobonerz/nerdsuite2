@@ -431,6 +431,27 @@ const SIMONS = [
   S(0x7f, 'out', 'OUT', 'Leaves an ON ERROR handling routine.'),
 ];
 
+// ---------------------------------------------------------------- TSB (Tuned Simons' BASIC) $64 xx
+// Simons' BASIC with its tokens where they were, some renamed (COLOR, CENTER, MOB for MOB OFF) and the
+// free ones and the two of the list protection (SECURE, DISAPA) given to new keywords - the table of the
+// TSB neo cartridge (2026-02-28), read from its image
+const TSB_OWN = [
+  S(0x1a, 'color', 'COLOR [border][, background][, cursor]', 'Sets the border, background and cursor colors of the text screen.'),
+  S(0x22, 'do', 'DO ... DONE | DO NULL', 'DO ... DONE groups several lines into one branch of IF ... THEN (ELSE between the two); DO NULL waits for a key.'),
+  S(0x23, 'center', 'CENTER [AT(row, col)] s$[, width]', 'Prints a string centered, on the current line across 40 columns by default.'),
+  S(0x3c, 'cls', 'CLS', 'Clears the text screen and moves the cursor to the top left.'),
+  S(0x3d, 'x!', 'X!', 'Calls a command of your own, loaded into memory as an extension of TSB.'),
+  S(0x3e, 'map', 'MAP row, col, tile$, colors%', 'Draws 2x2 character tiles, chosen by a string of tile codes and colored by an integer array.'),
+  S(0x40, 'monitor', 'MONITOR', 'Starts the machine language monitor of TSB.'),
+  S(0x41, 'mobcol', 'MOBCOL n, color', 'Sets the color of a sprite, without the other parameters of MOB SET.'),
+  S(0x54, 'd!', 'D! [from][-][to]', 'Deletes a line or a range of lines of the program.'),
+  S(0x68, 'mob', 'MOB ON n | MOB OFF n', 'Turns a sprite (0-7) on or off.'),
+];
+const TSB = (() => {
+  const own = new Map(TSB_OWN.map(e => [e.token[1], e]));
+  return [...SIMONS.filter(e => !own.has(e.token[1])), ...TSB_OWN];
+})();
+
 // ---------------------------------------------------------------- assemble dialects
 
 function forV7(list) {
@@ -823,6 +844,35 @@ const TRS80 = [
   w('TRON', 'TRON', 'Tracing on.'), w('USING', 'PRINT USING "format"; items', 'Formatted output.'),
 ];
 
+// ---------------------------------------------------------------- Applesoft BASIC (an ASCII listing, typed in)
+const APPLESOFT = [
+  ...['ABS', 'ASC', 'ATN', 'COS', 'EXP', 'FRE', 'INT', 'LEN', 'LOG', 'PDL', 'PEEK', 'POS', 'RND', 'SGN', 'SIN', 'SQR', 'TAN', 'USR', 'VAL', 'SCRN']
+    .map(n => w(n, `${n}(x)`, 'A function of Applesoft.')),
+  ...['CHR$', 'LEFT$', 'MID$', 'RIGHT$', 'STR$'].map(n => w(n, `${n}(...)`, 'A string function.')),
+  w('AND', 'a AND b', 'Logical AND.'), w('CALL', 'CALL addr', 'Calls a machine language routine (CALL 24576 for a program at $6000).'),
+  w('CLEAR', 'CLEAR', 'Clears the variables.'), w('COLOR=', 'COLOR= n', 'The low resolution colour (0-15).'), w('CONT', 'CONT', 'Continues the program.'),
+  w('DATA', 'DATA const[, const...]', 'Constants for READ.'), w('DEF', 'DEF FN f(x) = expr', 'Defines a function.'), w('DEL', 'DEL from, to', 'Deletes lines.'),
+  w('DIM', 'DIM a(n[, m])', 'Declares an array.'), w('DRAW', 'DRAW n [AT x, y]', 'Draws a shape of the shape table.'), w('END', 'END', 'Ends the program.'),
+  w('FLASH', 'FLASH', 'Flashing text.'), w('FOR', 'FOR v = a TO b [STEP s]', 'Starts a counted loop.'), w('GET', 'GET v$', 'Reads a key.'),
+  w('GOSUB', 'GOSUB line', 'Calls a subroutine.'), w('GOTO', 'GOTO line', 'Jumps to a line.'), w('GR', 'GR', 'Low resolution graphics (40 x 40, 16 colours).'),
+  w('HCOLOR=', 'HCOLOR= n', 'The high resolution colour (0-7).'), w('HGR', 'HGR', 'High resolution graphics, page 1 (280 x 160 with four lines of text).'),
+  w('HGR2', 'HGR2', 'High resolution graphics, page 2 (280 x 192).'), w('HIMEM:', 'HIMEM: addr', 'The top of the memory of BASIC.'), w('HLIN', 'HLIN x1, x2 AT y', 'A horizontal low resolution line.'),
+  w('HOME', 'HOME', 'Clears the text screen.'), w('HPLOT', 'HPLOT x, y [TO x, y]', 'A high resolution point or line.'), w('HTAB', 'HTAB n', 'The cursor to a column (1-40).'),
+  w('IF', 'IF cond THEN ...', 'Executes the rest when the condition is true.'), w('IN#', 'IN# slot', 'Input from a slot.'), w('INPUT', 'INPUT ["prompt";] v[, w...]', 'Reads from the keyboard.'),
+  w('INVERSE', 'INVERSE', 'Inverse text.'), w('LET', '[LET] v = expr', 'Assigns a value.'), w('LIST', 'LIST [from[-to]]', 'Lists the program.'), w('LOAD', 'LOAD', 'Loads a program from tape.'),
+  w('LOMEM:', 'LOMEM: addr', 'The bottom of the memory of the variables.'), w('NEW', 'NEW', 'Deletes the program.'), w('NEXT', 'NEXT [v]', 'Ends a FOR loop.'), w('NORMAL', 'NORMAL', 'Normal text.'),
+  w('NOT', 'NOT x', 'Logical NOT.'), w('NOTRACE', 'NOTRACE', 'Tracing off.'), w('ON', 'ON n GOTO|GOSUB l1, l2...', 'Jumps to the n-th line of the list.'), w('ONERR', 'ONERR GOTO line', 'The error handler.'),
+  w('OR', 'a OR b', 'Logical OR.'), w('PLOT', 'PLOT x, y', 'A low resolution point.'), w('POKE', 'POKE addr, n', 'Writes a byte.'), w('POP', 'POP', 'Forgets the last GOSUB.'),
+  w('PR#', 'PR# slot', 'Output to a slot (PR# 0: the screen).'), w('PRINT', 'PRINT items', 'Prints on the screen (? is the short form).'), w('READ', 'READ v[, w...]', 'Reads DATA.'),
+  w('RECALL', 'RECALL a', 'Reads an array from tape.'), w('REM', 'REM text', 'A comment.'), w('RESTORE', 'RESTORE', 'Starts READ at the first DATA again.'), w('RESUME', 'RESUME', 'Continues after ONERR.'),
+  w('RETURN', 'RETURN', 'Returns from a subroutine.'), w('ROT=', 'ROT= n', 'The rotation of DRAW (0-63).'), w('RUN', 'RUN [line]', 'Runs the program.'), w('SAVE', 'SAVE', 'Saves the program to tape.'),
+  w('SCALE=', 'SCALE= n', 'The scale of DRAW.'), w('SHLOAD', 'SHLOAD', 'Loads a shape table from tape.'), w('SPEED=', 'SPEED= n', 'The speed of the output (0-255).'), w('STEP', 'FOR ... STEP s', 'The step of a loop.'),
+  w('STOP', 'STOP', 'Stops the program.'), w('STORE', 'STORE a', 'Writes an array to tape.'), w('TAB', 'PRINT TAB(n)', 'Moves to a column.'), w('TEXT', 'TEXT', 'Text mode.'),
+  w('THEN', 'IF cond THEN ...', 'Introduces the IF branch.'), w('TO', 'FOR v = a TO b', 'The end value of a loop.'), w('TRACE', 'TRACE', 'Tracing on.'), w('VLIN', 'VLIN y1, y2 AT x', 'A vertical low resolution line.'),
+  w('VTAB', 'VTAB n', 'The cursor to a line (1-24).'), w('WAIT', 'WAIT addr, mask[, xor]', 'Waits for bits of an address.'), w('XDRAW', 'XDRAW n [AT x, y]', 'Draws a shape in the inverse colour.'),
+  w('SPC', 'PRINT SPC(n)', 'n spaces.'), w('FN', 'FN f(x)', 'Calls a function of DEF FN.'),
+];
+
 // ---------------------------------------------------------------- BBC BASIC II (an ASCII listing, typed in by *EXEC)
 const BBC = [
   ...['ABS', 'ACS', 'ADVAL', 'ASC', 'ASN', 'ATN', 'COS', 'DEG', 'EXP', 'INT', 'LEN', 'LN', 'LOG', 'RAD', 'SGN', 'SIN', 'SQR', 'TAN', 'VAL', 'USR', 'POINT', 'INKEY', 'OPENIN', 'OPENOUT', 'OPENUP', 'EXT#', 'PTR#', 'EOF#', 'BGET#']
@@ -859,6 +909,96 @@ const BBC = [
   w('VPOS', 'VPOS', 'The text cursor row.'), w('WIDTH', 'WIDTH n', 'The line width of PRINT.'),
 ];
 
+// ---------------------------------------------------------------- Sinclair BASIC of the ZX Spectrum (tokenized onto a tape: spectrum.js)
+const SINCLAIR = [
+  ...['ABS', 'ACS', 'ASN', 'ATN', 'COS', 'EXP', 'INT', 'LN', 'SGN', 'SIN', 'SQR', 'TAN'].map(n => w(n, `${n} x`, 'A function of Sinclair BASIC.')),
+  w('AND', 'a AND b', 'Logical AND.'), w('AT', 'PRINT AT line, column; ...', 'In PRINT and INPUT: moves to a line (0-21) and a column (0-31).'),
+  w('ATTR', 'ATTR (line, column)', 'The attribute of a cell: ink + 8 * paper + 64 * bright + 128 * flash.'), w('BEEP', 'BEEP seconds, pitch', 'A tone; pitch 0 is middle C, a step a semitone.'),
+  w('BIN', 'BIN 10101010', 'A number in binary.'), w('BORDER', 'BORDER colour', 'The colour of the border (0-7).'), w('BRIGHT', 'BRIGHT 0|1|8', 'Bright colours for what is printed next (8: as it is).'),
+  w('CAT', 'CAT', 'The catalogue of a Microdrive cartridge.'), w('CHR$', 'CHR$ n', 'The character of a code.'), w('CIRCLE', 'CIRCLE x, y, r', 'Draws a circle.'),
+  w('CLEAR', 'CLEAR [ramtop]', 'Clears the variables and the screen; with a number the top of the memory of BASIC (machine code goes above it).'),
+  w('CLOSE #', 'CLOSE #stream', 'Closes a stream.'), w('CLS', 'CLS', 'Clears the screen in the PAPER colour.'), w('CODE', 'CODE s$ | LOAD "" CODE [addr[, len]]', 'The code of the first character; in LOAD and SAVE: bytes.'),
+  w('CONTINUE', 'CONTINUE', 'Continues after a report.'), w('COPY', 'COPY', 'Prints the screen on the ZX printer.'), w('DATA', 'DATA item[, item...]', 'Values for READ.'),
+  w('DEF FN', 'DEF FN f(x[, y...]) = expr', 'Defines a function (one letter, with $ for a string).'), w('DIM', 'DIM a(n[, m...]) | DIM a$(n, len)', 'Declares an array.'),
+  w('DRAW', 'DRAW dx, dy[, angle]', 'Draws a line from the last point, with an angle an arc.'), w('ERASE', 'ERASE "m"; drive; "name"', 'Deletes a Microdrive file.'),
+  w('FLASH', 'FLASH 0|1|8', 'Flashing for what is printed next.'), w('FN', 'FN f(args)', 'Calls a function of DEF FN.'), w('FOR', 'FOR v = a TO b [STEP s]', 'Starts a counted loop (one letter variables).'),
+  w('FORMAT', 'FORMAT "m"; drive; "name"', 'Formats a Microdrive cartridge.'), w('GO SUB', 'GO SUB line', 'Calls a subroutine.'), w('GO TO', 'GO TO line', 'Jumps to a line.'),
+  w('IF', 'IF cond THEN statements', 'Executes the rest of the line when the condition is true.'), w('IN', 'IN port', 'Reads a port (IN 65278: the keys).'),
+  w('INK', 'INK colour', 'The colour of what is printed and plotted (0-7, 8: as it is, 9: contrast).'), w('INKEY$', 'INKEY$', 'The key pressed now, "" for none.'),
+  w('INPUT', 'INPUT ["prompt";] v[, w...] | INPUT LINE a$', 'Reads from the keyboard, in the lower screen.'), w('INVERSE', 'INVERSE 0|1', 'Ink and paper exchanged.'),
+  w('LEN', 'LEN s$', 'The length of a string.'), w('LET', 'LET v = expr', 'Assigns a value (LET is required).'), w('LINE', 'SAVE "name" LINE n | INPUT LINE a$', 'The line a saved program runs from; a whole line as input.'),
+  w('LIST', 'LIST [line]', 'Lists the program.'), w('LLIST', 'LLIST [line]', 'Lists on the printer.'), w('LOAD', 'LOAD "name" [CODE | SCREEN$ | DATA a()]', 'Loads from tape ("" the next file).'),
+  w('LPRINT', 'LPRINT items', 'Prints on the printer.'), w('MERGE', 'MERGE "name"', 'Loads a program into the one in memory.'), w('MOVE', 'MOVE source TO destination', 'Copies a Microdrive file.'),
+  w('NEW', 'NEW', 'Deletes the program.'), w('NEXT', 'NEXT v', 'Ends a FOR loop.'), w('NOT', 'NOT x', 'Logical NOT.'), w('OPEN #', 'OPEN #stream, "channel"', 'Opens a stream to a channel (k, s, p).'),
+  w('OR', 'a OR b', 'Logical OR.'), w('OUT', 'OUT port, n', 'Writes to a port (OUT 254: the border and the speaker).'), w('OVER', 'OVER 0|1', 'Printing and plotting over what is there (exclusive or).'),
+  w('PAPER', 'PAPER colour', 'The background colour (0-7).'), w('PAUSE', 'PAUSE n', 'Waits n frames (1/50 s) or for a key; 0 waits for a key.'), w('PEEK', 'PEEK addr', 'Reads a byte.'),
+  w('PI', 'PI', '3.14159265...'), w('PLAY', 'PLAY a$[, b$, c$]', 'The 128K: plays music strings on the three channels of the AY chip.'), w('PLOT', 'PLOT x, y', 'Sets a pixel (0-255, 0-175).'),
+  w('POINT', 'POINT (x, y)', '1 when the pixel is ink, else 0.'), w('POKE', 'POKE addr, n', 'Writes a byte.'), w('PRINT', 'PRINT [AT l, c;] [INK n;] items', 'Prints on the screen.'),
+  w('RANDOMIZE', 'RANDOMIZE [n] | RANDOMIZE USR addr', 'Seeds the random numbers; with USR it calls machine code.'), w('READ', 'READ v[, w...]', 'Reads DATA.'),
+  w('REM', 'REM text', 'A comment.'), w('RESTORE', 'RESTORE [line]', 'Starts READ at a line.'), w('RETURN', 'RETURN', 'Returns from a subroutine.'), w('RND', 'RND', 'A random number from 0 to 1.'),
+  w('RUN', 'RUN [line]', 'Clears the variables and runs the program.'), w('SAVE', 'SAVE "name" [LINE n | CODE addr, len | SCREEN$]', 'Saves to tape.'),
+  w('SCREEN$', 'SCREEN$ (line, column) | LOAD "" SCREEN$', 'The character at a cell; in LOAD and SAVE: the screen.'), w('SPECTRUM', 'SPECTRUM', 'The 128K: switches to 48 BASIC.'),
+  w('STEP', 'FOR v = a TO b STEP s', 'The step of a FOR loop.'), w('STOP', 'STOP', 'Stops the program.'), w('STR$', 'STR$ x', 'A number as a string.'), w('TAB', 'PRINT TAB c; ...', 'In PRINT: moves to a column.'),
+  w('THEN', 'IF cond THEN statements', 'Introduces the statements of IF.'), w('TO', 'FOR v = a TO b | s$(a TO b)', 'The end of a FOR loop, a slice of a string.'),
+  w('USR', 'USR addr | USR "a"', 'Calls machine code (its value is BC on return); the address of a user defined graphic.'), w('VAL', 'VAL s$', 'Evaluates a string.'),
+  w('VAL$', 'VAL$ s$', 'Evaluates a string as a string expression.'), w('VERIFY', 'VERIFY "name"', 'Compares a file on tape with the memory.'),
+];
+
+// ---------------------------------------------------------------- MSX BASIC (an ASCII listing, typed in)
+const MSX = [
+  ...['ABS', 'ASC', 'ATN', 'CDBL', 'CINT', 'COS', 'CSNG', 'EXP', 'FIX', 'FRE', 'INP', 'INT', 'LEN', 'LOG', 'LPOS', 'PAD', 'PDL', 'PEEK', 'POS', 'RND', 'SGN', 'SIN', 'SQR', 'STICK', 'STRIG', 'TAN', 'USR', 'VAL', 'VARPTR', 'VPEEK', 'EOF', 'LOC', 'LOF']
+    .map(n => w(n, `${n}(x)`, 'A function of MSX BASIC.')),
+  ...['BIN$', 'CHR$', 'HEX$', 'INKEY$', 'INPUT$', 'LEFT$', 'MID$', 'OCT$', 'RIGHT$', 'SPACE$', 'STR$', 'STRING$'].map(n => w(n, `${n}(...)`, 'A string function.')),
+  w('AND', 'a AND b', 'Bitwise AND.'), w('AUTO', 'AUTO [start][, step]', 'Automatic line numbers.'), w('BASE', 'BASE(n)', 'The address of a table of the VDP in the video RAM.'),
+  w('BEEP', 'BEEP', 'A beep.'), w('BLOAD', 'BLOAD "dev:name"[, R]', 'Loads a binary file; R runs it.'), w('BSAVE', 'BSAVE "dev:name", start, end[, exec]', 'Saves memory as a binary file.'),
+  w('CALL', 'CALL name[(args)]', 'A statement of a cartridge or of the disk ROM (_ is the short form).'), w('CIRCLE', 'CIRCLE (x, y), r[, colour]', 'Draws a circle.'),
+  w('CLEAR', 'CLEAR [strings[, himem]]', 'Clears the variables; the string space and the top of the memory of BASIC.'), w('CLOAD', 'CLOAD ["name"]', 'Loads a program from cassette.'),
+  w('CLOSE', 'CLOSE [#n]', 'Closes files.'), w('CLS', 'CLS', 'Clears the screen.'), w('COLOR', 'COLOR [fore][, back][, border]', 'The colours (0-15).'), w('CONT', 'CONT', 'Continues the program.'),
+  w('CSAVE', 'CSAVE "name"', 'Saves the program to cassette.'), w('CSRLIN', 'CSRLIN', 'The line of the cursor.'), w('DATA', 'DATA const[, const...]', 'Constants for READ.'),
+  w('DEF', 'DEF FN f(x) = expr | DEF USRn = addr', 'Defines a function, or the address of USRn.'), w('DEFDBL', 'DEFDBL A-Z', 'Double precision variables.'), w('DEFINT', 'DEFINT A-Z', 'Integer variables.'),
+  w('DEFSNG', 'DEFSNG A-Z', 'Single precision variables.'), w('DEFSTR', 'DEFSTR A-Z', 'String variables.'), w('DELETE', 'DELETE from-to', 'Deletes lines.'), w('DIM', 'DIM a(n[, m])', 'Declares an array.'),
+  w('DRAW', 'DRAW "commands"', 'Draws with the graphics macro language (U, D, L, R, M ...).'), w('ELSE', 'IF c THEN a ELSE b', 'The other branch of IF.'), w('END', 'END', 'Ends the program.'),
+  w('EQV', 'a EQV b', 'Bitwise equivalence.'), w('ERASE', 'ERASE a[, b...]', 'Deletes arrays.'), w('ERL', 'ERL', 'The line of the last error.'), w('ERR', 'ERR', 'The number of the last error.'),
+  w('ERROR', 'ERROR n | ON ERROR GOTO line', 'Raises an error; the error handler.'), w('FN', 'FN f(x)', 'Calls a function of DEF FN.'), w('FOR', 'FOR v = a TO b [STEP s]', 'Starts a counted loop.'),
+  w('GOSUB', 'GOSUB line', 'Calls a subroutine.'), w('GOTO', 'GOTO line', 'Jumps to a line.'), w('IF', 'IF cond THEN ... [ELSE ...]', 'Executes the rest when the condition is true.'),
+  w('IMP', 'a IMP b', 'Bitwise implication.'), w('INPUT', 'INPUT ["prompt";] v[, w...]', 'Reads from the keyboard.'), w('INTERVAL', 'INTERVAL ON | OFF | STOP', 'The timer interrupt of ON INTERVAL GOSUB.'),
+  w('KEY', 'KEY n, "text" | KEY ON | OFF', 'The function keys.'), w('LET', '[LET] v = expr', 'Assigns a value.'), w('LINE', 'LINE [(x1, y1)]-(x2, y2)[, colour[, B|BF]]', 'Draws a line or a box.'),
+  w('LIST', 'LIST [from-to]', 'Lists the program.'), w('LLIST', 'LLIST', 'Lists on the printer.'), w('LOAD', 'LOAD "dev:name"[, R]', 'Loads a program.'), w('LOCATE', 'LOCATE x, y[, cursor]', 'The cursor to a column and a line.'),
+  w('LPRINT', 'LPRINT items', 'Prints on the printer.'), w('MAXFILES', 'MAXFILES = n', 'The number of files open at once.'), w('MERGE', 'MERGE "dev:name"', 'Loads an ASCII program into the one in memory.'),
+  w('MOD', 'a MOD b', 'The remainder.'), w('MOTOR', 'MOTOR ON | OFF', 'The motor of the cassette recorder.'), w('NEW', 'NEW', 'Deletes the program.'), w('NEXT', 'NEXT [v]', 'Ends a FOR loop.'),
+  w('NOT', 'NOT x', 'Bitwise NOT.'), w('ON', 'ON n GOTO|GOSUB ... | ON KEY|SPRITE|STRIG|STOP|INTERVAL GOSUB', 'Jumps to the n-th line; the interrupt handlers.'), w('OPEN', 'OPEN "dev:name" [FOR mode] AS #n', 'Opens a file.'),
+  w('OR', 'a OR b', 'Bitwise OR.'), w('OUT', 'OUT port, n', 'Writes a byte to a port.'), w('PAINT', 'PAINT (x, y)[, colour[, border]]', 'Fills an area.'), w('PLAY', 'PLAY "a"[, "b", "c"]', 'Plays music strings on the PSG.'),
+  w('POINT', 'POINT (x, y)', 'The colour of a pixel.'), w('POKE', 'POKE addr, n', 'Writes a byte.'), w('PRESET', 'PRESET (x, y)[, colour]', 'Clears a pixel.'), w('PRINT', 'PRINT [#n,] items', 'Prints (? is the short form).'),
+  w('PSET', 'PSET (x, y)[, colour]', 'Sets a pixel.'), w('PUT', 'PUT SPRITE n, (x, y)[, colour[, pattern]]', 'Shows a sprite.'), w('READ', 'READ v[, w...]', 'Reads DATA.'),
+  w('REM', "REM text | ' text", 'A comment.'), w('RENUM', 'RENUM [new][, old][, step]', 'Renumbers the lines.'), w('RESTORE', 'RESTORE [line]', 'Starts READ at a line.'),
+  w('RESUME', 'RESUME [line | NEXT]', 'Continues after an error handler.'), w('RETURN', 'RETURN [line]', 'Returns from a subroutine.'), w('RUN', 'RUN [line | "dev:name"]', 'Runs the program.'),
+  w('SAVE', 'SAVE "dev:name"[, A]', 'Saves the program (A: as ASCII).'), w('SCREEN', 'SCREEN mode[, sprite size][, key click]', 'The screen mode: 0 and 1 text, 2 and 3 graphics (the MSX2: to 8).'),
+  w('SOUND', 'SOUND register, n', 'Writes a register of the PSG.'), w('SPC', 'PRINT SPC(n)', 'n spaces.'), w('SPRITE', 'SPRITE$(n) = "..." | SPRITE ON', 'The pattern of a sprite; the collision interrupt.'),
+  w('STEP', 'FOR ... STEP s | LINE STEP(dx, dy)', 'The step of a loop; relative coordinates.'), w('STOP', 'STOP | STOP ON', 'Stops the program; the CTRL+STOP interrupt.'), w('SWAP', 'SWAP a, b', 'Exchanges two variables.'),
+  w('TAB', 'PRINT TAB(n)', 'Moves to a column.'), w('THEN', 'IF cond THEN ...', 'Introduces the IF branch.'), w('TIME', 'TIME', 'The frame counter (1/50 or 1/60 s).'), w('TO', 'FOR v = a TO b', 'The end value of a loop.'),
+  w('TROFF', 'TROFF', 'Tracing off.'), w('TRON', 'TRON', 'Tracing on.'), w('USING', 'PRINT USING "format"; items', 'Formatted output.'), w('VDP', 'VDP(n)', 'A register of the VDP.'),
+  w('VPOKE', 'VPOKE addr, n', 'Writes a byte of the video RAM.'), w('WAIT', 'WAIT port, mask[, xor]', 'Waits for bits of a port.'), w('WIDTH', 'WIDTH n', 'The width of the text screen.'), w('XOR', 'a XOR b', 'Bitwise exclusive OR.'),
+];
+
+// ---------------------------------------------------------------- TI BASIC of the TI-99/4A (an ASCII listing, typed in)
+const TI = [
+  ...['ABS', 'ASC', 'ATN', 'COS', 'EOF', 'EXP', 'INT', 'LEN', 'LOG', 'POS', 'RND', 'SGN', 'SIN', 'SQR', 'TAN', 'VAL'].map(n => w(n, `${n}(x)`, 'A function of TI BASIC.')),
+  ...['CHR$', 'SEG$', 'STR$'].map(n => w(n, `${n}(...)`, 'A string function (SEG$(s$, start, length): a part of a string).')),
+  w('BREAK', 'BREAK [line, ...]', 'Sets breakpoints.'), w('BYE', 'BYE', 'Leaves TI BASIC.'), w('CALL', 'CALL name(args)', 'Calls a subprogram: CLEAR, SCREEN, COLOR, CHAR, HCHAR, VCHAR, GCHAR, KEY, JOYST, SOUND.'),
+  w('CLOSE', 'CLOSE #n', 'Closes a file.'), w('CONTINUE', 'CONTINUE', 'Continues after a breakpoint.'), w('DATA', 'DATA item[, item...]', 'Values for READ.'),
+  w('DEF', 'DEF f(x) = expr', 'Defines a function.'), w('DIM', 'DIM a(n[, m[, o]])', 'Declares an array.'), w('DISPLAY', 'DISPLAY items', 'Prints on the screen, as PRINT.'),
+  w('ELSE', 'IF cond THEN line ELSE line', 'The other line of IF.'), w('END', 'END', 'Ends the program.'), w('FOR', 'FOR v = a TO b [STEP s]', 'Starts a counted loop.'),
+  w('GOSUB', 'GOSUB line', 'Calls a subroutine.'), w('GOTO', 'GOTO line', 'Jumps to a line.'), w('IF', 'IF cond THEN line [ELSE line]', 'Jumps to a line when the condition is true (only line numbers follow THEN and ELSE).'),
+  w('INPUT', 'INPUT ["prompt":] v[, w...]', 'Reads from the keyboard.'), w('LET', '[LET] v = expr', 'Assigns a value.'), w('LIST', 'LIST [from-to]', 'Lists the program.'),
+  w('NEW', 'NEW', 'Deletes the program.'), w('NEXT', 'NEXT v', 'Ends a FOR loop.'), w('NUMBER', 'NUMBER [start][, step]', 'Automatic line numbers.'), w('OLD', 'OLD CS1 | OLD DSK1.NAME', 'Loads a program.'),
+  w('ON', 'ON n GOTO|GOSUB l1, l2...', 'Jumps to the n-th line of the list.'), w('OPEN', 'OPEN #n: "device"[, options]', 'Opens a file.'), w('OPTION', 'OPTION BASE 0|1', 'The first index of the arrays.'),
+  w('PRINT', 'PRINT [#n:] items', 'Prints; ; , and : separate the items (: is a new line).'), w('RANDOMIZE', 'RANDOMIZE', 'Seeds the random numbers.'), w('READ', 'READ v[, w...]', 'Reads DATA.'),
+  w('REM', 'REM text', 'A comment.'), w('RESEQUENCE', 'RESEQUENCE [start][, step]', 'Renumbers the lines.'), w('RESTORE', 'RESTORE [line]', 'Starts READ at a line.'),
+  w('RETURN', 'RETURN', 'Returns from a subroutine.'), w('RUN', 'RUN [line]', 'Runs the program.'), w('SAVE', 'SAVE CS1 | SAVE DSK1.NAME', 'Saves the program.'), w('STEP', 'FOR ... STEP s', 'The step of a loop.'),
+  w('STOP', 'STOP', 'Stops the program.'), w('TAB', 'PRINT TAB(n)', 'Moves to a column.'), w('THEN', 'IF cond THEN line', 'The line IF jumps to.'), w('TO', 'FOR v = a TO b', 'The end value of a loop.'),
+  w('TRACE', 'TRACE', 'Prints the line numbers as they run.'), w('UNBREAK', 'UNBREAK [line, ...]', 'Removes breakpoints.'), w('UNTRACE', 'UNTRACE', 'Tracing off.'),
+];
+
 /**
  * Dialects. `start` is the default load address; `machines` lists machine variants with their own start
  * address (`machine` is the default one).
@@ -871,6 +1011,7 @@ export const DIALECTS = {
       vic20: { name: 'VIC-20 (unexpanded)', start: 0x1001 },
       'vic20+3k': { name: 'VIC-20 + 3K', start: 0x0401 },
       'vic20+8k': { name: 'VIC-20 + 8K or more', start: 0x1201 },
+      pet: { name: 'PET / CBM (BASIC 1 and 2)', start: 0x0401 },
     },
     keywords: [...V2, PI],
   },
@@ -898,6 +1039,14 @@ export const DIALECTS = {
     name: "Simons' BASIC", machine: 'c64', start: 0x0801, output: 'prg',
     machines: { c64: { name: "Commodore 64 + Simons' BASIC", start: 0x0801 } },
     keywords: [...V2, ...SIMONS, PI],
+    // the cartridge the interpreter comes on (backend/mimic/cartridges.go): mimic starts with it plugged in
+    cartridge: 'simons',
+  },
+  tsb: {
+    name: "TSB (Tuned Simons' BASIC)", machine: 'c64', start: 0x0801, output: 'prg',
+    machines: { c64: { name: 'Commodore 64 + TSB', start: 0x0801 } },
+    keywords: [...V2, ...TSB, PI],
+    cartridge: 'tsb',
   },
   // text-listing dialects: no tokens, tokenize() produces an ENTER-able / ASCII listing
   atari: {
@@ -936,12 +1085,42 @@ export const DIALECTS = {
     listing: { eol: [0x0d], end: [], upper: 'all', remQuote: true, maxBytes: 240 },
     keywords: TRS80,
   },
+  applesoft: {
+    name: 'Applesoft BASIC', machine: 'apple2e', start: null, output: 'apple-ascii',
+    machines: { apple2e: { name: 'Apple IIe', start: null }, apple2plus: { name: 'Apple II+', start: null } },
+    maxLine: 63999, minLine: 0,
+    // a line ends with CR, everything in capitals (the II+ has no lower case; typed in with CAPS LOCK)
+    listing: { eol: [0x0d], end: [], upper: 'all', remQuote: false, maxBytes: 239 },
+    keywords: APPLESOFT,
+  },
   bbc: {
-    name: 'BBC BASIC II', machine: 'bbcb', start: null, output: 'bbc-ascii',
-    machines: { bbcb: { name: 'BBC Micro Model B', start: null } },
+    name: 'BBC BASIC', machine: 'bbcb', start: null, output: 'bbc-ascii',
+    machines: { bbcb: { name: 'BBC Micro Model B, B+ (BASIC II) and Master (BASIC IV)', start: null } },
     maxLine: 32767, minLine: 0,
     // a line ends with CR, the keywords in capitals, the names as written (' is a new line of PRINT)
     listing: { eol: [0x0d], end: [], upper: 'keywords', remQuote: false, maxBytes: 238 },
     keywords: BBC,
+  },
+  sinclair: {
+    name: 'Sinclair BASIC', machine: 'spectrum48', start: 0x5ccb, output: 'spectrum-tap',
+    machines: { spectrum48: { name: 'ZX Spectrum 48K, 128K, +2', start: 0x5ccb } },
+    maxLine: 9999, minLine: 1,
+    keywords: SINCLAIR,
+  },
+  msx: {
+    name: 'MSX BASIC', machine: 'msx1', start: null, output: 'msx-ascii',
+    machines: { msx1: { name: 'MSX and MSX2', start: null } },
+    maxLine: 65529, minLine: 0,
+    // a line ends with CR, the keywords in capitals, the names as written (BASIC makes capitals of them), ' is REM
+    listing: { eol: [0x0d], end: [], upper: 'keywords', remQuote: true, maxBytes: 255 },
+    keywords: MSX,
+  },
+  ti: {
+    name: 'TI BASIC', machine: 'ti99', start: null, output: 'ti-ascii',
+    machines: { ti99: { name: 'TI-99/4A', start: null } },
+    maxLine: 32767, minLine: 1,
+    // a line ends with CR, everything in capitals (ALPHA LOCK is down); a line is four rows of the screen
+    listing: { eol: [0x0d], end: [], upper: 'all', remQuote: false, maxBytes: 112 },
+    keywords: TI,
   },
 };

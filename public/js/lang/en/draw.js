@@ -16,7 +16,6 @@ export default {
   '§0629': 'An Art Studio picture (.art): bitmap and screen.',
   '§0630': 'relative path ending in .{0}',
   '§0631': 'Saved {0}',
-  '§0632': 'Save failed: {0}{1}',
   '§0633': 'New picture',
   '§0634': 'Discard changes',
   '§2119': 'Copied the range {0} × {1}',

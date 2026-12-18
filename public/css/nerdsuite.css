@@ -152,6 +152,16 @@
 .ns-dis__bytes { color: var(--md-sys-color-outline); }
 .ns-dis__label { color: var(--md-sys-color-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .ns-dis__text { color: var(--md-sys-color-on-surface); }
+.ns-debug-main--basic { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.ns-debug-main--basic .ns-panel--mem { grid-column: 1 / -1; }
+.ns-basic__row { grid-template-columns: 22px minmax(44px, max-content) minmax(0, 1fr); }
+.ns-basic__line { border: 0; background: transparent; font: inherit; text-align: right; padding: 0; cursor: pointer; }
+.ns-basic__stmt { background: color-mix(in srgb, var(--md-sys-color-tertiary) 45%, transparent); color: inherit; border-radius: 3px; }
+.ns-dis__bp--off, .ns-dis__row:hover .ns-dis__bp--off { background: transparent; box-shadow: inset 0 0 0 2px var(--md-sys-color-error); }
+.ns-basic__value { flex: 0 1 110px; min-width: 0; text-align: right; color: var(--md-sys-color-primary); }
+.ns-basic__array { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 3px 8px; padding: 0 0 4px 10px; }
+.ns-basic__element { display: flex; align-items: center; gap: 4px; font-family: var(--md-font-mono); }
+.ns-basic__element .ns-basic__value { flex: 1; }
 .ns-dis__src { border: 0; background: transparent; color: var(--md-sys-color-on-surface-variant); font: inherit; font-size: 11.5px; cursor: pointer; text-decoration: underline dotted; }
 
 .ns-mem-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1; }
@@ -298,25 +308,14 @@
 
 /* --- the project wizard ------------------------------------------------------------------------- */
 
-.ns-wiz-families { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.ns-wiz-family { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; text-align: left; border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-shape-md); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.ns-wiz-family:hover { background: var(--md-sys-color-surface-container); }
-.ns-wiz-family--on { border-color: var(--md-sys-color-primary); box-shadow: 0 0 0 1px var(--md-sys-color-primary); }
-.ns-wiz-family__name { font-weight: 600; }
-.ns-wiz-family__desc { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
-.ns-wiz-platforms { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-.ns-wiz-platform { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-shape-sm); cursor: pointer; }
-.ns-wiz-platform--on { border-color: var(--md-sys-color-primary); background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent); }
-.ns-wiz-platform input { margin-top: 3px; }
-.ns-wiz-platform__text { display: flex; flex-direction: column; gap: 2px; }
-.ns-wiz-platform__name { font-weight: 500; }
-.ns-wiz-platform__desc { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+/* the machine: two selects side by side, the maker and its machines, each with a line about the choice */
+.ns-wiz-machine { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.ns-wiz-machine__pick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ns-wiz-prog { display: grid; grid-template-columns: 260px 1fr 1fr; gap: 8px; align-items: center; }
 .ns-wiz-ext { font-family: var(--md-font-mono); color: var(--md-sys-color-on-surface-variant); padding-right: 8px; }
 .ns-wiz-assets { display: flex; flex-direction: column; gap: 6px; }
 .ns-wiz-files { margin: 0; padding-left: 20px; font-size: 13px; line-height: 22px; }
-@media (max-width: 700px) { .ns-wiz-families, .ns-wiz-platforms { grid-template-columns: 1fr; } .ns-wiz-prog { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .ns-wiz-machine { grid-template-columns: 1fr; } .ns-wiz-prog { grid-template-columns: 1fr; } }
 
 /* --- the settings (settings.js): the search on top, the categories on the left, the settings ------- */
 

@@ -7,14 +7,22 @@
 // The breakpoints are lines of the sources ({ file, line, enabled, condition }); while the emulator runs
 // they are checkpoints at the addresses the last build put there (nsbuild.js: debugInfo). Other
 // checkpoints - an address, a range read or written (a watchpoint) - are made in the debugger view.
+//
+// BASIC: mimic follows the interpreter of some machines (status.basic: the C64, the VIC-20, the PET - its
+// debug protocol 11). A breakpoint of a BASIC source is then one of mimic's on the line number the build gave
+// the line (build.basicLines), a stop carries where the program is (basic: { mode, line, statement }), and the
+// line the program stopped at is the one of the source. A dialect that comes on a cartridge (Simons' BASIC,
+// TSB - basic/dialects.js: cartridge) starts mimic's C64 with it plugged in: mimic then follows the extension
+// too (its keywords in the listing, REPEAT and LOOP on the stack, EXEC as a GOSUB).
 
 import { signal } from '../vendor/signals.js';
 import { toBase64, fromBase64 } from './project.js';
-import { debugInfo } from './nsbuild.js';
+import { debugInfo, isBasic } from './nsbuild.js';
+import { DIALECTS } from './basic/dialects.js';
 
 export const status = signal({ available: false, running: false, connected: false, stopped: false, pc: null });
-export const stopped = signal(null);          // { pc, registers } while the CPU is stopped, else null
-export const here = signal(null);             // { file, line } of the PC while stopped
+export const stopped = signal(null);          // { pc, registers, basic } while the CPU is stopped, else null
+export const here = signal(null);             // { file, line } of the PC - or of the BASIC line - while stopped
 export const lastBuild = signal(null);        // the build loaded into VICE (or built last)
 export const bpVersion = signal(0);           // read it to be drawn again when a breakpoint changes
 export const log = signal([]);                // the last messages: [{ time, text, kind }]
@@ -58,7 +66,7 @@ export function connectEvents() {
   source.addEventListener('resumed', e => { stopped.value = null; here.value = null; status.value = { ...status.value, stopped: false }; fire('resumed', JSON.parse(e.data)); });
   source.addEventListener('checkpoint', e => { const d = JSON.parse(e.data); fire('checkpoint', d); });
   source.addEventListener('jam', e => { const d = JSON.parse(e.data); addLog(`CPU JAM at $${(d.pc ?? 0).toString(16).padStart(4, '0')}`, 'error'); fire('jam', d); });
-  source.addEventListener('exit', e => { stopped.value = null; here.value = null; status.value = { ...status.value, running: false, connected: false }; cpIds.clear(); addLog(`${debuggerName()} has ended`); fire('exit', JSON.parse(e.data)); });
+  source.addEventListener('exit', e => { stopped.value = null; here.value = null; status.value = { ...status.value, running: false, connected: false }; cpIds.clear(); basicIds.clear(); addLog(`${debuggerName()} has ended`); fire('exit', JSON.parse(e.data)); });
   source.addEventListener('log', e => addLog(JSON.parse(e.data).text));
   source.onerror = () => { /* the browser reconnects by itself */ };
 }
@@ -66,10 +74,39 @@ export function connectEvents() {
 function onStopped(d) {
   stopped.value = d;
   status.value = { ...status.value, stopped: true, pc: d.pc };
-  const at = d.pc != null ? info.lineOf(d.pc) : null;
-  here.value = at ? { file: at.file, line: at.line } : null;
+  here.value = hereOf(d);
   fire('stopped', d);
 }
+
+// the line of the sources a stop is at: the BASIC line of a BASIC program the interpreter runs, else the
+// line of the PC
+export function hereOf(d) {
+  if (basicBuild() && d?.basic) return d.basic.mode === 'running' && d.basic.line != null ? basicSourceOf(d.basic.line) : null;
+  const at = d?.pc != null ? info.lineOf(d.pc) : null;
+  return at ? { file: at.file, line: at.line } : null;
+}
+
+// --- BASIC in mimic ------------------------------------------------------------------------------
+
+// the BASIC debugger of the running machine: { dialect, granularity: 'statement' | 'line' }, else null
+export const basicInfo = () => (backend === 'mimic' && status.value.running ? status.value.basic ?? null : null);
+// the machines of mimic whose BASIC it follows (their emulator need not run to set a breakpoint)
+const BASIC_MACHINES = new Set(['c64', 'vic20', 'pet']);
+export const canDebugBasic = platform => !!platform?.mimic && (BASIC_MACHINES.has(platform.mimic.machine)
+  || (!!basicInfo() && status.value.machine === platform.mimic.machine));
+// the last build when it is a BASIC program of tokens (a compiled one is machine code: its lines are addresses)
+export const basicBuild = () => { const b = lastBuild.value; return b?.kind === 'basic' && !b.compiled && b.ok ? b : null; };
+// the BASIC line number of a line of the source (the label mode and DATA @embed: the first the line made), and back
+export const basicLineOf = (file, line) => { const b = basicBuild(); return b?.main === file ? b.basicLines.find(l => l.src === line)?.number ?? null : null; };
+export function basicSourceOf(number) {
+  const b = basicBuild(), l = b?.basicLines.find(x => x.number === number);
+  return l ? { file: b.main, line: l.src } : null;
+}
+// the cartridge a build needs in the machine: the one of the dialect of a BASIC program of tokens (Simons'
+// BASIC, TSB), else null
+export const cartridgeOf = build => (build?.kind === 'basic' && !build.compiled ? DIALECTS[build.dialect]?.cartridge ?? null : null);
+// whether a breakpoint of mimic's BASIC debugger is one of the sources
+export const isSourceBasicBreak = bp => [...basicIds.values()].includes(bp);
 
 export async function refreshStatus() {
   try { status.value = await vice.get('status'); } catch { status.value = { available: false, running: false }; }
@@ -94,7 +131,7 @@ export async function chooseDebugger(platform, { debug = false } = {}) {
   if (id === backend) return backend;
   backend = id;
   stopped.value = null; here.value = null;
-  cpIds.clear();
+  cpIds.clear(); basicIds.clear();
   startedFor = null;
   if (source) { source.close(); source = null; connectEvents(); }
   await refreshStatus();
@@ -105,6 +142,7 @@ export async function chooseDebugger(platform, { debug = false } = {}) {
 
 const breakpoints = new Map();               // 'file:line' -> { file, line, enabled, condition }
 const cpIds = new Map();                     // 'file:line' -> [checkpoint ids in VICE]
+const basicIds = new Map();                  // 'file:line' of a BASIC source -> its breakpoint in mimic's BASIC debugger
 const KEY = 'nerdsuite.breakpoints';
 
 export function loadBreakpoints(project) {
@@ -157,15 +195,23 @@ export async function removeBreakpoint(file, line) {
 }
 
 async function removeCheckpoints(key) {
-  const ids = cpIds.get(key) ?? [];
-  cpIds.delete(key);
+  const ids = cpIds.get(key) ?? [], bp = basicIds.get(key);
+  cpIds.delete(key); basicIds.delete(key);
   if (!status.value.running) return;
   for (const id of ids) await vice.del(`checkpoints/${id}`).catch(() => {});
+  if (bp != null) await vice.del(`basic/breaks/${bp}`).catch(() => {});
 }
 
 async function placeCheckpoints(key) {
   const b = breakpoints.get(key);
   if (!b?.enabled || !status.value.running) return;
+  if (isBasic(b.file)) {
+    // a line of a BASIC program: where the interpreter enters it
+    const number = basicLineOf(b.file, b.line);
+    if (number == null || !basicInfo()) return;
+    try { basicIds.set(key, (await vice.post('basic/breaks', { line: number })).bp); } catch (e) { addLog(`breakpoint ${b.file}:${b.line}: ${e.message}`, 'error'); }
+    return;
+  }
   const addrs = info.addrsOf(b.file, b.line);
   if (!addrs.length) return;
   const ids = [];
@@ -183,7 +229,7 @@ export async function setBuild(build) {
   lastBuild.value = build;
   info = debugInfo(build);
   if (!status.value.running) return;
-  for (const key of [...cpIds.keys()]) await removeCheckpoints(key);
+  for (const key of new Set([...cpIds.keys(), ...basicIds.keys()])) await removeCheckpoints(key);
   for (const key of breakpoints.keys()) await placeCheckpoints(key);
 }
 
@@ -194,25 +240,32 @@ export const isSourceCheckpoint = id => [...cpIds.values()].some(ids => ids.incl
 
 // the emulator started (or running) for the machine of a platform (platforms.js: emulator { machine, args }
 // for VICE; mimic has a machine of its own for each platform: its id)
+// cartridge: the BASIC extension mimic's C64 has plugged in (cartridgeOf), null: none - another one, or none
+// where one was, is a new start
 let startedFor = null;
-export async function ensureRunning(platform) {
+export async function ensureRunning(platform, { cartridge = null } = {}) {
   if (await chooseDebugger(platform, { debug: true }) === 'emu') throw new Error(`${platform.name}: the debugger needs mimic`);
   const { machine, model, args = [] } = backend === 'mimic' ? platform.mimic : platform.emulator;
+  if (backend !== 'mimic') cartridge = null;
   const s = await refreshStatus();
-  if (s.running && s.machine === machine && startedFor === platform.id) return s;
-  addLog(`starting ${debuggerName()} (${platform.name})…`);
-  status.value = await vice.post('start', { machine, model, args });
+  if (s.running && s.machine === machine && startedFor === platform.id && (s.cartridge ?? null) === cartridge) return s;
+  addLog(`starting ${debuggerName()} (${platform.name}${cartridge ? ` with the ${DIALECTS[cartridge]?.name ?? cartridge} cartridge` : ''})…`);
+  status.value = await vice.post('start', { machine, model, args, ...(cartridge ? { cartridge } : {}) });
   startedFor = platform.id;
-  cpIds.clear();
+  cpIds.clear(); basicIds.clear();
   return status.value;
 }
 
 // load a build into the emulator and run it; debug: the breakpoints are placed first. format: the file of
 // the build as mimic loads it (xex, atascii-lst, amsdos-bin, cpc-ascii, a26, adf, zx81-p - the names of the launcher), else the .prg
 export async function runBuild(build, platform, { debug: withBreakpoints = true, format = null } = {}) {
-  await ensureRunning(platform);
+  await ensureRunning(platform, { cartridge: cartridgeOf(build) });
   await setBuild(build);
-  if (!withBreakpoints) for (const key of [...cpIds.keys()]) await removeCheckpoints(key);
+  if (!withBreakpoints) for (const key of new Set([...cpIds.keys(), ...basicIds.keys()])) await removeCheckpoints(key);
+  // BASIC breakpoints need the emulator that follows the interpreter
+  else if (basicBuild() && !basicInfo() && allBreakpoints().some(b => b.enabled && b.file === build.main)) {
+    addLog(`the breakpoints of ${build.main} are not placed: ${backend === 'mimic' ? 'this mimic does not follow the BASIC of the machine (it needs its debug protocol 11; the C64, the VIC-20, the PET)' : 'BASIC is debugged in mimic (the Settings: Emulator per platform)'}`, 'error');
+  }
   if (format) {
     status.value = await vice.post('load', { name: build.file.name, data: toBase64(build.file.bytes), format, load: build.start, exec: build.exec });
     addLog(`${build.file.name} loaded and started`);
@@ -221,6 +274,12 @@ export async function runBuild(build, platform, { debug: withBreakpoints = true,
   // a packed program (toolchain.js): the packed one runs, the debugger knows the unpacked one
   status.value = await vice.post('load', { name: build.name, prg: toBase64(build.runPrg ?? build.prg), run: true });
   addLog(`${build.name}.prg loaded and started`);
+}
+
+// count instructions from start, disassembled by the emulator (mimic: the 6809 of the Vectrex) -> [{ addr, bytes, text }]
+export async function disassembleOn(start, count) {
+  const r = await vice.get(`disasm?start=${start}&count=${count}`);
+  return (r.lines ?? []).map(l => ({ addr: l.addr, bytes: l.bytes ?? [], text: l.text }));
 }
 
 export async function readMemory(start, end, bank = 0) {

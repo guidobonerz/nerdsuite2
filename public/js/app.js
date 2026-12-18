@@ -21,17 +21,18 @@ import { createSpriteEditor } from './sprites.js';
 import { createCharEditor } from './chars.js';
 import { createTileEditor } from './tiles.js';
 import { createBitmapEditor } from './bitmap.js';
-import { createSoundEditor } from './sound.js';
+import { createComposer } from './composer/composer.js';
 import { createCodeView } from './codeview.js';
 import { createDebugView } from './debugview.js';
 import { createHexView } from './hexview.js';
 import { createDisasmView } from './disasmview.js';
 import { createExplorer } from './explorer.js';
 import { projectWizard } from './nswizard.js';
-import { stopPreview } from './songpreview.js';
+import { stopPreview } from './composer/songpreview.js';
 import { openSettings } from './settings.js';
-import { t, tr, lang, setLang, translateDom, LANGUAGES } from './i18n.js';
+import { t, tr, addTexts, lang, setLang, translateDom, LANGUAGES } from './i18n.js';
 import { h, mount, icon, button, openMenu, promptDialog, dialog, snackbar, initTooltips, select, signal } from './pui.js';
+import * as ui from './pui.js';
 import { createRouter } from './router.js';
 import {
   isOpen, projectName, isProjectDirty, onProjectChange, setProject, closeProject, openZip, zipBytes, zipName, markZipSaved,
@@ -41,6 +42,7 @@ import {
   projectFolder, openFolder, saveToFolder, flushFolder, folderProblem, listDirs, makeDir,
 } from './project.js';
 import { chooseFolder, forgetFolder } from './folderchooser.js';
+import * as project from './project.js';
 import { setWriterTag } from './filetag.js';
 import { keepUi, loadUi, watchUi } from './uistate.js';
 import { readSettings, writeSettings, machineOf, MACHINES, SETTINGS } from './nsbuild.js';
@@ -138,7 +140,11 @@ const spriteEditor = createSpriteEditor($('#view-sprites'), store, actions, tool
 const charEditor = createCharEditor($('#view-chars'), store, actions, toolbarFor('chars'));
 const tileEditor = createTileEditor($('#view-tiles'), store, actions, toolbarFor('tiles'));
 const bitmapEditor = createBitmapEditor($('#view-bitmap'), store, actions, toolbarFor('bitmap'));
-const soundEditor = createSoundEditor($('#view-sound'), toolbarFor('sound'), { onRoute: () => syncRoute(), onDirty: () => updateDots() });
+// the composer is a module of its own (the project sidcomposer), js/composer/ a copy of it
+const soundEditor = createComposer($('#view-sound'), toolbarFor('sound'), {
+  ui, files: project, tr, addTexts, keepUi,
+  onRoute: () => syncRoute(), onDirty: () => updateDots(),
+});
 const hexView = createHexView($('#view-hex'), toolbarFor('hex'), { onRoute: () => syncRoute(), onDirty: () => updateDots(),
   disassemble: file => { setView('disasm'); disasmView.open(file); } });
 const disasmView = createDisasmView($('#view-disasm'), toolbarFor('disasm'), {
@@ -413,11 +419,14 @@ async function runMain({ debug = false, onUltimate = false } = {}) {
   }
   if (p.emulator.kind !== 'vice') {
     // the names of the formats of the launcher (backend/emu)
-    const format = { amsdos: 'amsdos-bin', zx81: 'zx81-p', trs80: 'trs80-cmd', plain: { vcs: 'a26', nes: 'nes', snes: 'sfc', bbc: 'bbc-bin' }[p.emulator.platform] ?? 'plain' }[r.file.format] ?? r.file.format;
-    // the Atari 8-bit, the 2600, the CPC, the ZX81 and the Amiga: run and debug in mimic (the Settings choose)
-    if (p.mimic && emu === 'auto' && MIMIC_FORMATS.includes(format) && await vice.chooseDebugger(p, { debug }) === 'mimic') return runInDebugger(r, p, { debug, format, download });
+    const format = { amsdos: 'amsdos-bin', zx81: 'zx81-p', trs80: 'trs80-cmd', apple: 'apple-bin', 'spectrum-tap': 'tap',
+      plain: { vcs: 'a26', nes: 'nes', snes: 'sfc', bbc: 'bbc-bin', coleco: 'col', vectrex: 'vec', msx: 'msx-rom', ti99: 'ti99-cart', imsai: 'imsai-bin', channelf: 'chf' }[p.emulator.platform] ?? 'plain' }[r.file.format] ?? r.file.format;
+    // the Atari 8-bit, the 2600, the CPC, the ZX81, the Amiga, the NES, the SNES, the ColecoVision, the Vectrex, the Apple II
+    // and the Macintosh: run and debug in mimic (the Settings choose)
+    const mimicLoads = MIMIC_FORMATS.includes(format) && (format !== 'cbm' || r.kind === 'asm');
+    if (p.mimic && emu === 'auto' && mimicLoads && await vice.chooseDebugger(p, { debug }) === 'mimic') return runInDebugger(r, p, { debug, format, download });
     if (debug) snackbar(!p.mimic ? `The debugger works with VICE and mimic: ${p.name} programs only run`
-      : !MIMIC_FORMATS.includes(format) ? `mimic does not load ${r.file.name}: it only runs, in its emulator` : `The debugger works with mimic: set its path in the Settings - ${p.name} programs only run`, { timeout: 6000 });
+      : !mimicLoads ? `mimic does not load ${r.file.name}: it only runs, in its emulator` : `The debugger works with mimic: set its path in the Settings - ${p.name} programs only run`, { timeout: 6000 });
     try {
       const emulator = emu !== 'auto' && emulatorRuns(emu, p) ? emu : undefined;     // the toolchain's, else the one of the settings
       const res = await api('POST', 'api/emu/run', { platform: p.emulator.platform, model: p.emulator.model, emulator, name: r.name, data: toBase64(r.file.bytes), format, load: r.start, exec: r.exec });
@@ -431,7 +440,9 @@ async function runMain({ debug = false, onUltimate = false } = {}) {
 }
 
 // the files mimic loads besides a .prg (backend/mimic: load)
-const MIMIC_FORMATS = ['xex', 'atascii-lst', 'amsdos-bin', 'cpc-ascii', 'a26', 'adf', 'zx81-p'];
+// (cbm: an assembler program of the MEGA65, poked in and started by SYS - its BASIC programs run in Xemu)
+const MIMIC_FORMATS = ['xex', 'atascii-lst', 'amsdos-bin', 'cpc-ascii', 'a26', 'adf', 'zx81-p', 'nes', 'sfc', 'col', 'vec', 'apple-bin', 'apple-ascii', 'macdsk',
+  'tap', 'msx-rom', 'msx-ascii', 'ti99-cart', 'ti-ascii', 'imsai-bin', 'chf', 'trs80-cmd', 'trs80-ascii', 'bbc-bin', 'bbc-ascii', 'cbm'];
 
 // a build in VICE or mimic (vice.js), with the debugger: a .prg, or a file of a format of mimic
 async function runInDebugger(r, p, { debug, format = null, download }) {
@@ -445,7 +456,11 @@ async function runInDebugger(r, p, { debug, format = null, download }) {
   }
   try {
     await vice.runBuild(r, p, { debug, format });
-    snackbar(`${r.file.name} runs in ${name} (${p.name})${debug ? ' with its breakpoints' : ''}`);
+    // a BASIC program is debugged by its lines where mimic follows the interpreter (vice.js: basicInfo)
+    if (debug && vice.basicBuild() && !vice.basicInfo()) {
+      snackbar(which === 'mimic' ? `${r.file.name} runs in mimic, but this mimic does not follow the BASIC of the ${p.name}: no BASIC breakpoints or steps (they need a mimic with the BASIC debugger; the C64, the VIC-20, the PET)`
+        : `${r.file.name} runs in ${name}: BASIC breakpoints and steps need mimic (the Settings: Emulator per platform)`, { timeout: 9000 });
+    } else snackbar(`${r.file.name} runs in ${name} (${p.name})${debug ? ' with its breakpoints' : ''}`);
     if (debug) setView('debug');
   } catch (e) {
     snackbar(`${name}: ${e.message}`, { error: true, timeout: 8000 });
@@ -520,7 +535,7 @@ function problemsView() {
   if (!consoleOpen) return head;
   const body = !list.length
     ? h('div', { class: 'problems-console__empty md-body-small' }, q ? `Nothing matches “${problemsFilter}”`
-      : 'No problems. Build (Ctrl+B) lists the errors and warnings of the assembler or the BASIC tokenizer here.')
+      : 'No problems. Build (Ctrl+B) lists the errors and warnings of the assembler, the BASIC tokenizer or the BASIC compiler here.')
     : list.map(p => h('button', { class: 'problems-console__row', type: 'button',
       onclick: () => { if (p.file) { setView('code'); codeView.open(p.file, p.line); } } },
     icon(p.severity === 'warning' ? 'warning' : 'error', `sev-${p.severity || 'error'}`),
@@ -959,7 +974,7 @@ function openHandbook(code) {
 function showKeys() {
   const rows = [
     ['Ctrl+S', 'save every editor'], ['Ctrl+B', 'build the main program'], ['F5', 'build and run in VICE (continue while stopped)'],
-    ['Shift+F5', 'build and run on the Ultimate 64 (Settings)'], ['F6', 'build and debug in VICE or mimic'], ['F8', 'pause / continue'], ['F10', 'step over'], ['F11', 'step into'], ['Shift+F11', 'step out'],
+    ['Shift+F5', 'build and run on the Ultimate 64 (Settings)'], ['F6', 'build and debug in VICE or mimic'], ['F8', 'pause / continue'], ['F10', 'step over'], ['F11', 'step into'], ['Shift+F11', 'step out'], ['F7', 'step a statement of a BASIC line (mimic)'],
     ['Ctrl+Space', 'suggestions at the caret'], ['Ctrl+click', 'go to the definition of a label or macro'], ['Ctrl+/', 'comment the lines in or out'],
     ['Ctrl+wheel / Ctrl+0', 'zoom the code / its own size'], ['Ctrl+,', 'the settings: editor, colours, assemblers and emulators'],
     ['Tab / Shift+Tab', 'indent the lines in or out'], ['Ctrl+F', 'search'], ['Ctrl+Z / Ctrl+Y', 'undo / redo'],
@@ -1056,7 +1071,7 @@ addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); search.focus(); search.select(); return; }
   if (mod && e.key === ',') { e.preventDefault(); openSettings(); return; }
   // the debugger's keys wherever the focus is: F8, F10, F11 (and F5 while stopped)
-  if (/^F(5|8|10|11)$/.test(e.key) && debugView.keys(e)) return;
+  if (/^F(5|7|8|10|11)$/.test(e.key) && debugView.keys(e)) return;
   if (e.key === 'F5' && e.shiftKey && !mod) { e.preventDefault(); if (isOpen() && ultimate.value.host) runMain({ onUltimate: true }); return; }
   if (e.key === 'F5' && !mod) { e.preventDefault(); runMain(); return; }
   if (e.key === 'F6' && !mod) { e.preventDefault(); runMain({ debug: true }); return; }
